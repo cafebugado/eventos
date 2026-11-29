@@ -79,3 +79,4 @@ Deploy automático via Vercel no push em `main` (Root Directory do projeto = rai
 
 - **Dario Reis** — [@darioreisjr](https://github.com/darioreisjr)
 - **Julia Krisnarane** — [@krisnarane](https://github.com/krisnarane)
+- **Bruna Prado** - [@brulprado](https://github.com/brulprado)
