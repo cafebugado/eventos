@@ -13,10 +13,22 @@ describe('ContactPage', () => {
     expect(metadata.description).toBeTruthy()
   })
 
-  it('renderiza os dados de contato e o formulário', () => {
+  it('renderiza os canais oficiais e não renderiza o formulário de contato', () => {
     renderWithTheme(<ContactPage />)
-    expect(screen.getByText('comunidade.cafebugado@gmail.com')).toBeInTheDocument()
-    expect(screen.getByText('+55 11 96188-9886')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /fale com a comunidade/i })).toBeInTheDocument()
+
+    const emailLink = screen.getByRole('link', { name: /comunidade\.cafebugado@gmail\.com/i })
+    const whatsappLink = screen.getByRole('link', { name: /\+55 11 96188-9886/i })
+
+    expect(emailLink).toHaveAttribute('href', 'mailto:comunidade.cafebugado@gmail.com')
+    expect(whatsappLink).toHaveAttribute('href', 'https://wa.me/5511961889886')
+    expect(whatsappLink).toHaveAttribute('target', '_blank')
+    expect(whatsappLink).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByText('Brasil')).toBeInTheDocument()
+    expect(screen.getByText(/atendimento remoto para todo o brasil\./i)).toBeInTheDocument()
+
+    expect(
+      screen.queryByRole('heading', { name: /fale com a comunidade/i })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('form')).not.toBeInTheDocument()
   })
 })
