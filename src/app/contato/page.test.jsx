@@ -29,6 +29,6 @@ describe('ContactPage', () => {
     expect(
       screen.queryByRole('heading', { name: /fale com a comunidade/i })
     ).not.toBeInTheDocument()
-    expect(screen.queryByRole('form')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /enviar/i })).not.toBeInTheDocument()
   })
 })

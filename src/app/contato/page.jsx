@@ -19,7 +19,6 @@ const CONTACT_ITEMS = [
     title: 'Email',
     value: 'comunidade.cafebugado@gmail.com',
     href: 'mailto:comunidade.cafebugado@gmail.com',
-    external: false,
     description: 'Fale com a gente para dúvidas, sugestões ou parcerias. Resposta em até 24h.',
   },
   {
@@ -35,8 +34,6 @@ const CONTACT_ITEMS = [
     icon: LocationOnOutlinedIcon,
     title: 'Localização',
     value: 'Brasil',
-    href: null,
-    external: false,
     description: 'Atendimento remoto para todo o Brasil.',
   },
 ]
@@ -85,7 +82,6 @@ export default function ContactPage() {
       >
         {CONTACT_ITEMS.map((item) => {
           const Icon = item.icon
-          const isInteractive = Boolean(item.href)
 
           return (
             <Stack
@@ -98,13 +94,6 @@ export default function ContactPage() {
                 borderColor: 'divider',
                 borderRadius: 2.5,
                 height: '100%',
-                transition: 'border-color 160ms ease, box-shadow 160ms ease',
-                ...(isInteractive && {
-                  '&:hover': {
-                    borderColor: 'primary.main',
-                    boxShadow: 2,
-                  },
-                }),
               }}
             >
               <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
