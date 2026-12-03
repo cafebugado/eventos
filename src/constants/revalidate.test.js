@@ -9,6 +9,7 @@ const PAGE_DATA = {
   FAVOURITES: ['EVENTS_TAGS_MAP'],
   GALLERY: ['GALLERY_ALBUMS'],
   ABOUT: ['CONTRIBUTORS', 'EVENT_STATS'],
+  SITEMAP: ['PUBLISHED_EVENTS'],
 }
 
 describe('janelas de revalidação', () => {
