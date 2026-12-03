@@ -117,4 +117,22 @@ describe('GalleryPhotoModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ir para foto 2' }))
     expect(onGoTo).toHaveBeenCalledWith(1)
   })
+
+  it('decodifica a foto principal em async, sem lazy, e deixa as miniaturas em lazy', () => {
+    renderWithTheme(
+      <GalleryPhotoModal
+        event={event}
+        photoIndex={0}
+        onClose={vi.fn()}
+        onPrev={vi.fn()}
+        onNext={vi.fn()}
+        onGoTo={vi.fn()}
+      />
+    )
+    const [main, thumb] = screen.getAllByAltText('Foto 1')
+    expect(main).toHaveAttribute('decoding', 'async')
+    expect(main).not.toHaveAttribute('loading')
+    expect(thumb).toHaveAttribute('loading', 'lazy')
+    expect(thumb).toHaveAttribute('decoding', 'async')
+  })
 })
