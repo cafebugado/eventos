@@ -13,12 +13,19 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      exclude: ['node_modules/', '.storybook/', 'stories/', '.next/'],
+      exclude: [
+        'node_modules/',
+        '.storybook/',
+        'stories/',
+        '.next/',
+        '**/*.stories.{js,jsx,ts,tsx}',
+        '**/*.config.{js,mjs,cjs,ts}',
+      ],
       thresholds: {
-        lines: 55,
-        functions: 50,
-        branches: 48,
-        statements: 55,
+        lines: 70,
+        functions: 65,
+        branches: 60,
+        statements: 70,
       },
     },
     projects: [
