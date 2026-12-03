@@ -149,6 +149,7 @@ export default function EventCard({
           image={imageFailed || !event.imagem ? FALLBACK_IMAGE : event.imagem}
           alt={event.nome}
           loading="lazy"
+          decoding="async"
           onError={() => setImageFailed(true)}
           sx={{ height: isFull ? 200 : 160, objectFit: 'cover' }}
         />

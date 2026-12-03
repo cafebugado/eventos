@@ -59,4 +59,11 @@ describe('CalendarEventItem', () => {
     expect(screen.queryByText('React')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /favoritar/i })).not.toBeInTheDocument()
   })
+
+  it('carrega a miniatura em lazy e decodifica em async', () => {
+    const { container } = renderWithTheme(<CalendarEventItem event={event} />)
+    const image = container.querySelector('img')
+    expect(image).toHaveAttribute('loading', 'lazy')
+    expect(image).toHaveAttribute('decoding', 'async')
+  })
 })
