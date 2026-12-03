@@ -25,13 +25,22 @@ export default function GalleryEventCard({ event, onPhotoClick }) {
         overflow: 'hidden',
       }}
     >
-      <Box
-        component="img"
-        src={firstPhoto.url}
-        alt={firstPhoto.caption || event.eventName}
-        loading="lazy"
-        sx={{ width: '100%', height: { xs: 180, sm: '100%' }, objectFit: 'cover' }}
-      />
+      <Box sx={{ position: 'relative', height: { xs: 180, sm: 'auto' }, minHeight: { sm: 160 } }}>
+        <Box
+          component="img"
+          src={firstPhoto.url}
+          alt={firstPhoto.caption || event.eventName}
+          loading="lazy"
+          decoding="async"
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+          }}
+        />
+      </Box>
 
       <Stack spacing={1.5} sx={{ p: 2.5 }}>
         <Typography variant="h6" component="h2">
