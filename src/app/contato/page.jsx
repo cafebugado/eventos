@@ -18,6 +18,13 @@ const CONTACT_ITEMS = [
     icon: MailOutlineOutlinedIcon,
     title: 'Email',
     value: 'comunidade.cafebugado@gmail.com',
+    label: (
+      <>
+        comunidade.cafebugado
+        <wbr />
+        @gmail.com
+      </>
+    ),
     href: 'mailto:comunidade.cafebugado@gmail.com',
     description: 'Fale com a gente para dúvidas, sugestões ou parcerias. Resposta em até 24h.',
   },
@@ -128,12 +135,13 @@ export default function ContactPage() {
                       sx={{
                         display: 'block',
                         mt: 0.25,
-                        fontSize: '0.875rem',
+                        fontSize: item.title === 'Email' ? '0.75rem' : '0.875rem',
                         fontWeight: 600,
+                        lineHeight: 1.5,
                         wordBreak: 'break-word',
                       }}
                     >
-                      {item.value}
+                      {item.label ?? item.value}
                     </Link>
                   ) : (
                     <Typography
