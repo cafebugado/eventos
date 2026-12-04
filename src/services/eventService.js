@@ -20,6 +20,14 @@ export async function getUpcomingEvents({ limit, offset } = {}) {
   })
 }
 
+export async function getPublishedEvents({ limit, offset } = {}) {
+  return apiGet('/events/published', {
+    params: { limit, offset },
+    context: 'getPublishedEvents',
+    next: { revalidate: DATA_REVALIDATE.PUBLISHED_EVENTS },
+  })
+}
+
 export async function getEventDetail(slugOrId) {
   return apiGet(`/events/slug/${encodeURIComponent(slugOrId)}/detail`, {
     context: 'getEventDetail',
