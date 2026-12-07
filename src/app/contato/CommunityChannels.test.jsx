@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
-import ContactForm from './ContactForm'
+import CommunityChannels from './CommunityChannels'
 
 function renderWithTheme(ui) {
   return render(<ThemeProvider theme={createTheme()}>{ui}</ThemeProvider>)
 }
 
-describe('ContactForm', () => {
+describe('CommunityChannels', () => {
   it('exibe o título de apresentação da comunidade', () => {
-    renderWithTheme(<ContactForm />)
+    renderWithTheme(<CommunityChannels />)
 
     expect(screen.getByText(/conecte-se com desenvolvedores e/i)).toBeInTheDocument()
 
@@ -17,7 +17,7 @@ describe('ContactForm', () => {
   })
 
   it('exibe os três canais da comunidade', () => {
-    renderWithTheme(<ContactForm />)
+    renderWithTheme(<CommunityChannels />)
 
     expect(screen.getByText('Discord')).toBeInTheDocument()
     expect(screen.getByText('WhatsApp')).toBeInTheDocument()
@@ -25,7 +25,7 @@ describe('ContactForm', () => {
   })
 
   it('apresenta os links corretos para cada canal', () => {
-    renderWithTheme(<ContactForm />)
+    renderWithTheme(<CommunityChannels />)
 
     const channels = [
       {
@@ -50,7 +50,7 @@ describe('ContactForm', () => {
   })
 
   it('abre os canais em nova aba com os atributos de segurança', () => {
-    renderWithTheme(<ContactForm />)
+    renderWithTheme(<CommunityChannels />)
 
     const links = screen.getAllByRole('link')
 

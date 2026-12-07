@@ -27,7 +27,7 @@ const channels = [
   },
 ]
 
-export default function ContactForm() {
+export default function CommunityChannels() {
   return (
     <Stack spacing={2}>
       <Typography variant="h6" component="h3">
