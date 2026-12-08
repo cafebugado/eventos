@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography'
 import ChatOutlinedIcon from '@mui/icons-material/ChatOutlined'
 import MailOutlineOutlinedIcon from '@mui/icons-material/MailOutlineOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
-import ContactForm from './ContactForm'
+import CommunityChannels from './CommunityChannels'
 
 export const metadata = {
   title: 'Contato | Eventos Café Bugado',
@@ -123,7 +123,7 @@ export default function ContactPage() {
             borderRadius: 2,
           }}
         >
-          <ContactForm />
+          <CommunityChannels />
         </Box>
       </Box>
     </Container>
