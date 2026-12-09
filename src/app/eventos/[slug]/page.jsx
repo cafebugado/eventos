@@ -157,7 +157,6 @@ export default async function EventDetailsPage({ params }) {
               image={event.imagem || FALLBACK_IMAGE}
               alt={event.nome}
               fetchPriority="high"
-              decoding="async"
               sx={{ height: { xs: 220, md: 360 }, objectFit: 'cover' }}
             />
             <Chip
