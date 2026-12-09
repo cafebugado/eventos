@@ -101,9 +101,7 @@ export default function GalleryPhotoModal({ event, photoIndex, onClose, onPrev, 
             sx={{
               flex: 1,
               minWidth: 0,
-              aspectRatio: '4 / 3',
-              maxWidth: '100%',
-              maxHeight: { xs: '50vh', sm: '65vh' },
+              height: { xs: '50vh', sm: '65vh' },
               objectFit: 'contain',
               borderRadius: 1,
             }}
