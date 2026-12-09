@@ -97,9 +97,11 @@ export default function GalleryPhotoModal({ event, photoIndex, onClose, onPrev, 
             key={photo.id}
             src={photo.url}
             alt={photo.caption}
+            decoding="async"
             sx={{
-              maxWidth: '100%',
-              maxHeight: { xs: '50vh', sm: '65vh' },
+              flex: 1,
+              minWidth: 0,
+              height: { xs: '50vh', sm: '65vh' },
               objectFit: 'contain',
               borderRadius: 1,
             }}
@@ -160,6 +162,7 @@ export default function GalleryPhotoModal({ event, photoIndex, onClose, onPrev, 
                   src={p.thumb}
                   alt={p.caption}
                   loading="lazy"
+                  decoding="async"
                   sx={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 0.5 }}
                 />
               </Box>
