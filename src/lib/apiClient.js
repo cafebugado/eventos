@@ -19,7 +19,7 @@ function wait(ms) {
 // serverless da Vercel onde as páginas force-dynamic rodam) pra falha de
 // conexão/timeout — bem diferentes das mensagens de erro do fetch do
 // browser ('Failed to fetch', 'NetworkError') que os checks abaixo já
-// cobriam. Sem isso, qualquer instabilidade de rede no servidor nunca era
+// cobriam.  iSemsso, qualquer instabilidade de rede no servidor nunca era
 // retentada: a primeira tentativa falhava e o erro subia na hora.
 const NODE_NETWORK_ERROR_CODES = new Set([
   'ECONNRESET',
@@ -55,6 +55,7 @@ export async function withRetry(fn, options = {}) {
       return result
     } catch (error) {
       clearTimeout(timeoutId)
+      // Armazena o último erro ocorrido
       lastError = error
 
       const isRetryable =
@@ -75,6 +76,8 @@ export async function withRetry(fn, options = {}) {
     }
   }
 
-  captureError(lastError, { context, retries })
+  if (lastError.status !== 404) {
+    captureError(lastError, { context, retries })
+  }
   throw lastError
 }
