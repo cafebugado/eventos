@@ -1,8 +1,78 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 
+const PERSIST_VERSION = 1
+const EVENT_SUMMARY_FIELDS = [
+  'slug',
+  'link',
+  'nome',
+  'data_evento',
+  'horario',
+  'dia_semana',
+  'periodo',
+  'imagem',
+  'created_at',
+  'modalidade',
+  'cidade',
+  'estado',
+]
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function hasValidId(id) {
+  return typeof id === 'string' && id.trim().length > 0
+}
+
+function toPersistedFavourite(favourite) {
+  if (!isRecord(favourite)) {
+    return null
+  }
+
+  const summary = isRecord(favourite.summary) ? favourite.summary : favourite
+  const id = hasValidId(favourite.id) ? favourite.id : summary.id
+  if (!hasValidId(id)) {
+    return null
+  }
+
+  const persistedSummary = {}
+  for (const field of EVENT_SUMMARY_FIELDS) {
+    if (summary[field] !== undefined) {
+      persistedSummary[field] = summary[field]
+    }
+  }
+
+  return { id, summary: persistedSummary }
+}
+
+function toPersistedFavourites(favourites) {
+  if (!Array.isArray(favourites)) {
+    return []
+  }
+
+  const seenIds = new Set()
+  const result = []
+
+  for (const favourite of favourites) {
+    const persistedFavourite = toPersistedFavourite(favourite)
+    if (!persistedFavourite || seenIds.has(persistedFavourite.id)) {
+      continue
+    }
+
+    seenIds.add(persistedFavourite.id)
+    result.push(persistedFavourite)
+  }
+
+  return result
+}
+
+function restoreFavourites(favourites) {
+  return toPersistedFavourites(favourites).map(({ id, summary }) => ({ ...summary, id }))
+}
+
 function computeFavouriteIds(favourites) {
-  return new Set(favourites.map((fav) => fav?.id))
+  return new Set(favourites.map((fav) => fav?.id).filter(hasValidId))
 }
 
 // Storage compatível com o formato legado do app antigo (localStorage
@@ -75,10 +145,24 @@ export const useFavouritesStore = create(
     {
       name: 'favourites',
       storage: createJSONStorage(() => legacyAwareStorage),
-      partialize: (state) => ({ favourites: state.favourites }),
-      onRehydrateStorage: () => (state) => {
-        if (state) {
-          state.favouriteIds = computeFavouriteIds(state.favourites)
+      version: PERSIST_VERSION,
+      partialize: (state) => ({ favourites: toPersistedFavourites(state.favourites) }),
+      migrate: (persistedState, version) => {
+        if (version !== 0) {
+          throw new Error(`Versão de favoritos não suportada para migração: ${version}`)
+        }
+        if (!isRecord(persistedState) || !Array.isArray(persistedState.favourites)) {
+          throw new Error('Formato persistido de favoritos inválido para migração')
+        }
+
+        return { favourites: toPersistedFavourites(persistedState.favourites) }
+      },
+      merge: (persistedState, currentState) => {
+        const favourites = restoreFavourites(persistedState?.favourites)
+        return {
+          ...currentState,
+          favourites,
+          favouriteIds: computeFavouriteIds(favourites),
         }
       },
     }
