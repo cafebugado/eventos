@@ -3,7 +3,10 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 import { StrictMode } from 'react'
-import FavoritosPageClient from './FavoritosPageClient'
+import FavoritosPageClient, {
+  applyAvailabilityResult,
+  reconcileAvailabilityStates,
+} from './FavoritosPageClient'
 import { useFavouritesStore } from '../../store/useFavouritesStore'
 import { getEventDetail, getEventsTagsMap } from '../../services/eventService'
 import { syncFavouriteEvents } from '../../services/favouriteEventSync'
@@ -145,6 +148,104 @@ describe('FavoritosPageClient', () => {
 
     expect(getEventsTagsMap).not.toHaveBeenCalled()
     expect(syncFavouriteEvents).not.toHaveBeenCalled()
+  })
+
+  it('inicializa favoritos válidos em checking e IDs inválidos em unverifiable', () => {
+    const states = reconcileAvailabilityStates(new Map(), [
+      createFavourite(firstUuid, 'Evento válido'),
+      createFavourite('id-invalido', 'Evento sem UUID'),
+    ])
+
+    expect(states.get(firstUuid)).toBe('checking')
+    expect(states.get('id-invalido')).toBe('unverifiable')
+  })
+
+  it('registra os resultados de disponibilidade sem confundir falha temporária com 404', () => {
+    const initialStates = reconcileAvailabilityStates(new Map(), [
+      createFavourite(firstUuid, 'Evento disponível'),
+      createFavourite(secondUuid, 'Evento indisponível'),
+      createFavourite('00000000-0000-0000-0000-000000000103', 'Falha temporária'),
+    ])
+
+    const afterAvailable = applyAvailabilityResult(initialStates, firstUuid, 'available')
+    const afterUnavailable = applyAvailabilityResult(afterAvailable, secondUuid, 'unavailable')
+    const afterTemporaryError = applyAvailabilityResult(
+      afterUnavailable,
+      '00000000-0000-0000-0000-000000000103',
+      'temporary-error'
+    )
+
+    expect(afterTemporaryError.get(firstUuid)).toBe('available')
+    expect(afterTemporaryError.get(secondUuid)).toBe('unavailable')
+    expect(afterTemporaryError.get('00000000-0000-0000-0000-000000000103')).toBe('temporary-error')
+  })
+
+  it('preserva estados existentes, inicializa novos favoritos e remove estados obsoletos', () => {
+    const initialStates = reconcileAvailabilityStates(new Map(), [
+      createFavourite(firstUuid, 'Favorito existente'),
+    ])
+    const availableStates = applyAvailabilityResult(initialStates, firstUuid, 'available')
+    const statesWithNewFavourite = reconcileAvailabilityStates(availableStates, [
+      createFavourite(firstUuid, 'Favorito existente'),
+      createFavourite(secondUuid, 'Novo favorito'),
+    ])
+
+    expect(statesWithNewFavourite.get(firstUuid)).toBe('available')
+    expect(statesWithNewFavourite.get(secondUuid)).toBe('checking')
+
+    const statesAfterRemoval = reconcileAvailabilityStates(statesWithNewFavourite, [
+      createFavourite(secondUuid, 'Novo favorito'),
+    ])
+
+    expect(statesAfterRemoval.has(firstUuid)).toBe(false)
+    expect(statesAfterRemoval.get(secondUuid)).toBe('checking')
+    expect(applyAvailabilityResult(statesAfterRemoval, firstUuid, 'available')).toBe(
+      statesAfterRemoval
+    )
+  })
+
+  it('não envia IDs inválidos ao serviço de sincronização', async () => {
+    const invalidId = 'id-invalido'
+    useFavouritesStore.setState({
+      favourites: [
+        createFavourite(firstUuid, 'Evento válido'),
+        createFavourite(invalidId, 'Evento sem UUID'),
+      ],
+      favouriteIds: new Set([firstUuid, invalidId]),
+    })
+
+    renderWithTheme(<FavoritosPageClient />)
+
+    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    expect(syncFavouriteEvents).not.toHaveBeenCalledWith([firstUuid, invalidId])
+  })
+
+  it('sincroniza novos favoritos sem repetir os que já estão disponíveis', async () => {
+    const firstFavourite = createFavourite(firstUuid, 'Primeiro local')
+    const secondFavourite = createFavourite(secondUuid, 'Segundo local')
+    useFavouritesStore.setState({
+      favourites: [firstFavourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    syncFavouriteEvents
+      .mockResolvedValueOnce([createAvailableResult(firstUuid, 'Primeiro atualizado')])
+      .mockResolvedValueOnce([createAvailableResult(secondUuid, 'Segundo atualizado')])
+
+    renderWithTheme(<FavoritosPageClient />)
+
+    await waitFor(() => {
+      expect(useFavouritesStore.getState().favourites[0].nome).toBe('Primeiro atualizado')
+    })
+
+    useFavouritesStore.setState({
+      favourites: [useFavouritesStore.getState().favourites[0], secondFavourite],
+      favouriteIds: new Set([firstUuid, secondUuid]),
+    })
+
+    await waitFor(() => {
+      expect(useFavouritesStore.getState().favourites[1].nome).toBe('Segundo atualizado')
+    })
+    expect(syncFavouriteEvents.mock.calls).toEqual([[[firstUuid]], [[secondUuid]]])
   })
 
   it('busca o mapa de tags no client quando há favoritos e exibe os chips', async () => {
