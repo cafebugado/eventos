@@ -24,25 +24,50 @@ function buildUrl(path, params) {
 // eventService.js): as páginas são ISR (issue #376) e um fetch no-store dentro
 // delas as tornaria dinâmicas de novo. Com `next`, o `cache: 'no-store'` é
 // omitido, já que os dois são mutuamente exclusivos.
-export async function apiGet(path, { params, context, next, ...fetchOptions } = {}) {
+export async function apiGet(
+  path,
+  {
+    params,
+    context,
+    next,
+    retries,
+    timeout,
+    abortOnTimeout,
+    signal,
+    shouldCaptureError,
+    ...fetchOptions
+  } = {}
+) {
   const url = buildUrl(path, params)
 
   return withRetry(
-    async () => {
+    async (signal) => {
       const response = await fetch(url, {
         headers: { Accept: 'application/json' },
         ...(next ? { next } : { cache: 'no-store' }),
+        ...(signal ? { signal } : {}),
         ...fetchOptions,
       })
 
       if (!response.ok) {
         const error = new Error(`GET ${path} respondeu ${response.status}`)
         error.status = response.status
+        const retryAfter = response.headers.get('Retry-After')
+        if (retryAfter !== null) {
+          error.retryAfter = retryAfter
+        }
         throw error
       }
 
       return response.json()
     },
-    { context: context || `GET ${path}` }
+    {
+      context: context || `GET ${path}`,
+      ...(retries !== undefined ? { retries } : {}),
+      ...(timeout !== undefined ? { timeout } : {}),
+      ...(abortOnTimeout !== undefined ? { abortOnTimeout } : {}),
+      ...(signal !== undefined ? { signal } : {}),
+      ...(typeof shouldCaptureError === 'function' ? { shouldCaptureError } : {}),
+    }
   )
 }

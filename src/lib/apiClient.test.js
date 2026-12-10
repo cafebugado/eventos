@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { withRetry } from './apiClient'
+import { captureError } from './sentry.js'
 
 vi.mock('./sentry.js', () => ({
   captureError: vi.fn(),
@@ -8,6 +9,7 @@ vi.mock('./sentry.js', () => ({
 describe('withRetry', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    vi.clearAllMocks()
   })
 
   afterEach(() => {
@@ -61,6 +63,70 @@ describe('withRetry', () => {
 
     await expectation
     expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('permite suprimir a captura de um erro esperado sem alterar o retry', async () => {
+    const notFoundError = Object.assign(new Error('Evento não publicado'), { status: 404 })
+    const fn = vi.fn().mockRejectedValue(notFoundError)
+    const promise = withRetry(fn, {
+      retries: 0,
+      shouldCaptureError: (error) => error.status !== 404,
+    })
+    const expectation = expect(promise).rejects.toBe(notFoundError)
+    await vi.runAllTimersAsync()
+
+    await expectation
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('pode abortar a requisição quando o timeout específico está habilitado', async () => {
+    const externalController = new AbortController()
+    let requestSignal
+    const fn = vi.fn(
+      (signal) =>
+        new Promise((resolve, reject) => {
+          requestSignal = signal
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+    )
+    const promise = withRetry(fn, {
+      timeout: 10,
+      retries: 0,
+      abortOnTimeout: true,
+      signal: externalController.signal,
+    })
+    const expectation = expect(promise).rejects.toMatchObject({ name: 'TimeoutError' })
+    await vi.advanceTimersByTimeAsync(10)
+
+    await expectation
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(requestSignal).not.toBe(externalController.signal)
+    expect(requestSignal.aborted).toBe(true)
+    expect(externalController.signal.aborted).toBe(false)
+  })
+
+  it('cancela a requisição com o signal externo quando timeout também está habilitado', async () => {
+    const externalController = new AbortController()
+    const fn = vi.fn(
+      (signal) =>
+        new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+        })
+    )
+    const promise = withRetry(fn, {
+      timeout: 1000,
+      retries: 2,
+      abortOnTimeout: true,
+      signal: externalController.signal,
+    })
+    const expectation = expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+
+    externalController.abort()
+    await expectation
+
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(captureError).not.toHaveBeenCalled()
   })
 
   it('desiste depois do número máximo de tentativas mesmo com erro retentável', async () => {

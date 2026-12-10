@@ -13,7 +13,54 @@ import { filterTagsMapByEvents } from '../../utils/tagsMap'
 import { useFavouritesStore } from '../../store/useFavouritesStore'
 import EventsGrid from '../../components/EventsGrid'
 import { getEventsTagsMap } from '../../services/eventService'
+import { syncFavouriteEvents } from '../../services/favouriteEventSync'
 import { captureError } from '../../lib/sentry'
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function reconcileAvailabilityStates(currentStates, favourites) {
+  const nextStates = new Map()
+
+  for (const favourite of favourites) {
+    const id = favourite?.id
+    if (typeof id !== 'string') {
+      continue
+    }
+
+    nextStates.set(
+      id,
+      UUID_PATTERN.test(id) ? (currentStates.get(id) ?? 'checking') : 'unverifiable'
+    )
+  }
+
+  if (
+    nextStates.size === currentStates.size &&
+    [...nextStates].every(([id, status]) => currentStates.get(id) === status)
+  ) {
+    return currentStates
+  }
+
+  return nextStates
+}
+
+export function applyAvailabilityResult(currentStates, eventId, resultStatus) {
+  const availabilityStatus =
+    resultStatus === 'available' ||
+    resultStatus === 'unavailable' ||
+    resultStatus === 'temporary-error'
+      ? resultStatus
+      : null
+
+  if (
+    !availabilityStatus ||
+    !currentStates.has(eventId) ||
+    currentStates.get(eventId) === availabilityStatus
+  ) {
+    return currentStates
+  }
+
+  return new Map(currentStates).set(eventId, availabilityStatus)
+}
 
 // Client Component: os favoritos vivem só no localStorage (useFavouritesStore),
 // As tags são buscadas no client apenas quando há favoritos, evitando embutir
@@ -23,7 +70,95 @@ export default function FavoritosPageClient() {
   const favouriteIds = useFavouritesStore((state) => state.favouriteIds)
   const toggleFavouriteInStore = useFavouritesStore((state) => state.toggleFavourite)
   const [fetchedTagsMap, setFetchedTagsMap] = useState({})
+  const [availabilityById, setAvailabilityById] = useState(() => new Map())
+  const availabilityRef = useRef(availabilityById)
   const hasFetchedRef = useRef(false)
+
+  useEffect(() => {
+    let isActive = true
+    let unsubscribeFromHydration = () => {}
+
+    const syncHydratedFavourites = () => {
+      if (!isActive) {
+        return
+      }
+
+      const currentFavourites = useFavouritesStore.getState().favourites
+      const nextAvailability = reconcileAvailabilityStates(
+        availabilityRef.current,
+        currentFavourites
+      )
+      if (nextAvailability !== availabilityRef.current) {
+        availabilityRef.current = nextAvailability
+        setAvailabilityById(nextAvailability)
+      }
+
+      const eventIds = currentFavourites
+        .map((favourite) => favourite?.id)
+        .filter(
+          (id) =>
+            typeof id === 'string' &&
+            UUID_PATTERN.test(id) &&
+            availabilityRef.current.get(id) === 'checking'
+        )
+
+      if (eventIds.length === 0) {
+        return
+      }
+
+      syncFavouriteEvents(eventIds)
+        .then((results) => {
+          for (const result of results) {
+            if (!isActive) {
+              continue
+            }
+
+            const currentFavourite = useFavouritesStore
+              .getState()
+              .favourites.find(
+                (favourite) =>
+                  typeof favourite?.id === 'string' &&
+                  favourite.id.toLowerCase() === result.id.toLowerCase()
+              )
+
+            if (!currentFavourite) {
+              continue
+            }
+
+            if (result.status === 'available') {
+              useFavouritesStore
+                .getState()
+                .updateFavouriteSummary(currentFavourite.id, result.event)
+            }
+
+            const nextAvailability = applyAvailabilityResult(
+              availabilityRef.current,
+              currentFavourite.id,
+              result.status
+            )
+            if (nextAvailability !== availabilityRef.current) {
+              availabilityRef.current = nextAvailability
+              setAvailabilityById(nextAvailability)
+            }
+          }
+        })
+        .catch((error) => {
+          captureError(error, { context: 'FavoritosPageClient.syncFavouriteEvents' })
+        })
+    }
+
+    if (useFavouritesStore.persist.hasHydrated()) {
+      syncHydratedFavourites()
+    } else {
+      unsubscribeFromHydration =
+        useFavouritesStore.persist.onFinishHydration(syncHydratedFavourites)
+    }
+
+    return () => {
+      isActive = false
+      unsubscribeFromHydration()
+    }
+  }, [favouriteIds])
 
   useEffect(() => {
     if (favourites.length === 0 || hasFetchedRef.current) {
@@ -92,6 +227,7 @@ export default function FavoritosPageClient() {
           viewMode="grid"
           pageSize={agenda.length}
           eventTagsMap={visibleTagsMap}
+          availabilityById={availabilityById}
           favouriteIds={favouriteIds}
           toggleFavourite={toggleFavourite}
         />
