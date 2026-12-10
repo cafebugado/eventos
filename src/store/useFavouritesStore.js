@@ -141,6 +141,37 @@ export const useFavouritesStore = create(
 
         set({ favourites: next, favouriteIds: computeFavouriteIds(next) })
       },
+
+      updateFavouriteSummary: (eventId, summary) => {
+        if (!isRecord(summary)) {
+          return
+        }
+
+        const { favourites } = get()
+        const index = favourites.findIndex((fav) => fav?.id === eventId)
+        if (index === -1) {
+          return
+        }
+
+        const favourite = favourites[index]
+        const updatedFavourite = { ...favourite }
+        let changed = false
+
+        for (const field of EVENT_SUMMARY_FIELDS) {
+          if (summary[field] !== undefined && !Object.is(favourite[field], summary[field])) {
+            updatedFavourite[field] = summary[field]
+            changed = true
+          }
+        }
+
+        if (!changed) {
+          return
+        }
+
+        const next = [...favourites]
+        next[index] = updatedFavourite
+        set({ favourites: next })
+      },
     }),
     {
       name: 'favourites',

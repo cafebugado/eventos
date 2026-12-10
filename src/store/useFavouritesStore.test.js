@@ -256,4 +256,121 @@ describe('useFavouritesStore', () => {
 
     expect(useFavouritesStore.getState().favourites).toEqual([])
   })
+
+  it('atualiza somente os campos do resumo de um favorito existente', () => {
+    const favourite = { ...events[0], descricao: 'Descrição local', endereco: 'Endereço local' }
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set(['1']),
+    })
+    const favouriteIdsBeforeUpdate = useFavouritesStore.getState().favouriteIds
+    const updatedSummary = {
+      ...expectedEvents[0],
+      nome: 'Evento atualizado',
+      data_evento: '22/02/2999',
+      id: 'outro-id',
+      descricao: 'Descrição da API',
+    }
+
+    useFavouritesStore.getState().updateFavouriteSummary('1', updatedSummary)
+
+    expect(useFavouritesStore.getState().favourites).toEqual([
+      {
+        ...favourite,
+        nome: 'Evento atualizado',
+        data_evento: '22/02/2999',
+      },
+    ])
+    expect(useFavouritesStore.getState().favourites[0].id).toBe('1')
+    expect(useFavouritesStore.getState().favouriteIds).toBe(favouriteIdsBeforeUpdate)
+  })
+
+  it('preserva a posição do favorito atualizado no array', () => {
+    useFavouritesStore.setState({
+      favourites: [...events],
+      favouriteIds: new Set(['1', '2']),
+    })
+
+    useFavouritesStore.getState().updateFavouriteSummary('2', {
+      ...expectedEvents[1],
+      nome: 'Evento 2 atualizado',
+    })
+
+    expect(useFavouritesStore.getState().favourites.map((favourite) => favourite.id)).toEqual([
+      '1',
+      '2',
+    ])
+    expect(useFavouritesStore.getState().favourites[1].nome).toBe('Evento 2 atualizado')
+  })
+
+  it('preserva propriedades locais que não pertencem ao resumo persistido', () => {
+    const favourite = {
+      ...events[0],
+      descricao: 'Descrição local',
+      endereco: 'Endereço local',
+      propriedadeLocal: { origem: 'usuário' },
+    }
+    useFavouritesStore.setState({ favourites: [favourite] })
+
+    useFavouritesStore.getState().updateFavouriteSummary('1', {
+      ...expectedEvents[0],
+      nome: 'Evento atualizado',
+      descricao: 'Descrição recebida',
+      propriedadeLocal: { origem: 'API' },
+    })
+
+    expect(useFavouritesStore.getState().favourites[0]).toMatchObject({
+      nome: 'Evento atualizado',
+      descricao: 'Descrição local',
+      endereco: 'Endereço local',
+      propriedadeLocal: { origem: 'usuário' },
+    })
+  })
+
+  it('não cria favorito quando o ID não existe', () => {
+    useFavouritesStore.setState({
+      favourites: [events[0]],
+      favouriteIds: new Set(['1']),
+    })
+    const stateBeforeUpdate = useFavouritesStore.getState()
+
+    useFavouritesStore.getState().updateFavouriteSummary('999', {
+      ...expectedEvents[1],
+      id: '999',
+    })
+
+    expect(useFavouritesStore.getState()).toBe(stateBeforeUpdate)
+    expect(useFavouritesStore.getState().favourites).toEqual([events[0]])
+  })
+
+  it('não atualiza o estado quando o resumo recebido é igual ao atual', () => {
+    useFavouritesStore.setState({
+      favourites: [events[0]],
+      favouriteIds: new Set(['1']),
+    })
+    const stateBeforeUpdate = useFavouritesStore.getState()
+
+    useFavouritesStore.getState().updateFavouriteSummary('1', expectedEvents[0])
+
+    expect(useFavouritesStore.getState()).toBe(stateBeforeUpdate)
+  })
+
+  it('atualiza um favorito sem substituir os demais', () => {
+    useFavouritesStore.setState({
+      favourites: [...events],
+      favouriteIds: new Set(['1', '2']),
+    })
+    const otherFavourite = useFavouritesStore.getState().favourites[0]
+
+    useFavouritesStore.getState().updateFavouriteSummary('2', {
+      ...expectedEvents[1],
+      nome: 'Evento 2 atualizado',
+    })
+
+    const { favourites, favouriteIds } = useFavouritesStore.getState()
+    expect(favourites[0]).toBe(otherFavourite)
+    expect(favourites[1]).toMatchObject({ id: '2', nome: 'Evento 2 atualizado' })
+    expect(favouriteIds).toBeInstanceOf(Set)
+    expect(favouriteIds).toEqual(new Set(['1', '2']))
+  })
 })
