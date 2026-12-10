@@ -109,7 +109,7 @@ export default function FavoritosPageClient() {
       syncFavouriteEvents(eventIds)
         .then((results) => {
           for (const result of results) {
-            if (!isActive || result.status !== 'available') {
+            if (!isActive) {
               continue
             }
 
@@ -227,6 +227,7 @@ export default function FavoritosPageClient() {
           viewMode="grid"
           pageSize={agenda.length}
           eventTagsMap={visibleTagsMap}
+          availabilityById={availabilityById}
           favouriteIds={favouriteIds}
           toggleFavourite={toggleFavourite}
         />

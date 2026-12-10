@@ -66,6 +66,7 @@ export default function EventCard({
   actionLabel,
   onClick,
   style,
+  availabilityStatus = 'available',
   favouriteIds = new Set(),
   toggleFavourite,
 }) {
@@ -126,6 +127,7 @@ export default function EventCard({
       role="button"
       tabIndex={0}
       aria-label={event.nome}
+      data-availability-status={availabilityStatus}
       onClick={handleClick}
       onKeyDown={(event_) => event_.key === 'Enter' && handleClick()}
       style={style}

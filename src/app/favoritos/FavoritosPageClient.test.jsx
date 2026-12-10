@@ -297,6 +297,23 @@ describe('FavoritosPageClient', () => {
     expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid])
   })
 
+  it('propaga o estado de disponibilidade até o card', async () => {
+    useFavouritesStore.setState({
+      favourites: [createFavourite(firstUuid, 'Evento local')],
+      favouriteIds: new Set([firstUuid]),
+    })
+    syncFavouriteEvents.mockResolvedValue([
+      { id: firstUuid, status: 'temporary-error', reason: 'network' },
+    ])
+
+    renderWithTheme(<FavoritosPageClient />)
+
+    expect(await screen.findByRole('button', { name: 'Evento local' })).toHaveAttribute(
+      'data-availability-status',
+      'temporary-error'
+    )
+  })
+
   it('preserva os dados locais quando a sincronização falha temporariamente', async () => {
     const favourite = createFavourite(firstUuid, 'Nome local')
     useFavouritesStore.setState({

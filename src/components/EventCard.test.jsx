@@ -38,6 +38,23 @@ describe('EventCard', () => {
     expect(screen.getByText('Evento Teste')).toBeInTheDocument()
   })
 
+  it('usa available como estado padrão quando a prop não é informada', () => {
+    renderWithTheme(<EventCard event={baseEvent} />)
+    expect(screen.getByRole('button', { name: 'Evento Teste' })).toHaveAttribute(
+      'data-availability-status',
+      'available'
+    )
+  })
+
+  it('recebe um estado de disponibilidade sem alterar sua apresentação', () => {
+    renderWithTheme(<EventCard event={baseEvent} availabilityStatus="unavailable" />)
+    expect(screen.getByRole('button', { name: 'Evento Teste' })).toHaveAttribute(
+      'data-availability-status',
+      'unavailable'
+    )
+    expect(screen.getByText('Evento Teste')).toBeInTheDocument()
+  })
+
   it('exibe badge com o período quando não é passado nem hoje', () => {
     renderWithTheme(<EventCard event={baseEvent} />)
     expect(screen.getByText('Noturno')).toBeInTheDocument()

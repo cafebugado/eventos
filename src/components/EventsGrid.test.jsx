@@ -63,6 +63,36 @@ describe('EventsGrid', () => {
   it('renderiza EventCard em grade', () => {
     renderWithTheme(<EventsGrid {...baseProps} filteredEvents={[event]} totalEvents={1} />)
     expect(screen.getByText('Evento Grid')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Evento Grid' })).toHaveAttribute(
+      'data-availability-status',
+      'available'
+    )
+  })
+
+  it('encaminha o estado pelo ID correspondente de cada evento', () => {
+    const secondEvent = { ...event, id: '2', nome: 'Segundo evento' }
+    const availabilityById = new Map([
+      [event.id, 'unavailable'],
+      [secondEvent.id, 'checking'],
+    ])
+
+    renderWithTheme(
+      <EventsGrid
+        {...baseProps}
+        filteredEvents={[event, secondEvent]}
+        totalEvents={2}
+        availabilityById={availabilityById}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: 'Evento Grid' })).toHaveAttribute(
+      'data-availability-status',
+      'unavailable'
+    )
+    expect(screen.getByRole('button', { name: 'Segundo evento' })).toHaveAttribute(
+      'data-availability-status',
+      'checking'
+    )
   })
 
   it('renderiza EventRowCompact para viewMode=compact', () => {
