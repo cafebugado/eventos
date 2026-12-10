@@ -1,14 +1,29 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
+import { StrictMode } from 'react'
 import FavoritosPageClient from './FavoritosPageClient'
 import { useFavouritesStore } from '../../store/useFavouritesStore'
-import { getEventsTagsMap } from '../../services/eventService'
+import { getEventDetail, getEventsTagsMap } from '../../services/eventService'
+import { syncFavouriteEvents } from '../../services/favouriteEventSync'
+
+const syncServiceHarness = vi.hoisted(() => ({ actualSyncFavouriteEvents: null }))
 
 vi.mock('../../services/eventService', () => ({
+  getEventDetail: vi.fn(),
   getEventsTagsMap: vi.fn(),
 }))
+
+vi.mock('../../services/favouriteEventSync', async (importOriginal) => {
+  const actual = await importOriginal()
+  syncServiceHarness.actualSyncFavouriteEvents = actual.syncFavouriteEvents
+
+  return {
+    ...actual,
+    syncFavouriteEvents: vi.fn((eventIds) => actual.syncFavouriteEvents(eventIds)),
+  }
+})
 
 const pushMock = vi.fn()
 vi.mock('next/navigation', () => ({
@@ -37,10 +52,50 @@ const pastEvent = {
   periodo: 'Diurno',
 }
 
+const firstUuid = '00000000-0000-0000-0000-000000000101'
+const secondUuid = '00000000-0000-0000-0000-000000000102'
+
+function createFavourite(id, nome) {
+  return {
+    id,
+    slug: `evento-${id}`,
+    link: `https://example.com/${id}`,
+    nome,
+    data_evento: '31/12/2030',
+    horario: '19:00',
+    dia_semana: 'Sábado',
+    periodo: 'Noturno',
+    imagem: null,
+    created_at: '2026-01-01T10:00:00.000Z',
+    modalidade: null,
+    cidade: null,
+    estado: null,
+  }
+}
+
+function createAvailableResult(id, nome) {
+  return {
+    id,
+    status: 'available',
+    event: createFavourite(id, nome),
+    tags: [],
+  }
+}
+
+function createDeferred() {
+  let resolve
+  const promise = new Promise((resolvePromise) => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
+}
+
 describe('FavoritosPageClient', () => {
   beforeEach(() => {
     pushMock.mockClear()
     getEventsTagsMap.mockReset().mockResolvedValue({})
+    getEventDetail.mockReset()
+    syncFavouriteEvents.mockReset().mockResolvedValue([])
     useFavouritesStore.setState({ favourites: [], favouriteIds: new Set() })
   })
 
@@ -89,6 +144,7 @@ describe('FavoritosPageClient', () => {
     renderWithTheme(<FavoritosPageClient />)
 
     expect(getEventsTagsMap).not.toHaveBeenCalled()
+    expect(syncFavouriteEvents).not.toHaveBeenCalled()
   })
 
   it('busca o mapa de tags no client quando há favoritos e exibe os chips', async () => {
@@ -123,5 +179,169 @@ describe('FavoritosPageClient', () => {
       expect(getEventsTagsMap).toHaveBeenCalledTimes(1)
     })
     expect(screen.getByText('Evento Futuro Favoritado')).toBeInTheDocument()
+  })
+
+  it('atualiza os dados exibidos quando a API retorna um evento disponível', async () => {
+    const favourite = createFavourite(firstUuid, 'Nome local')
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    syncFavouriteEvents.mockResolvedValue([createAvailableResult(firstUuid, 'Nome atualizado')])
+
+    renderWithTheme(<FavoritosPageClient />)
+
+    expect(await screen.findByRole('heading', { name: 'Nome atualizado' })).toBeInTheDocument()
+    expect(useFavouritesStore.getState().favourites[0].nome).toBe('Nome atualizado')
+    expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid])
+  })
+
+  it('preserva os dados locais quando a sincronização falha temporariamente', async () => {
+    const favourite = createFavourite(firstUuid, 'Nome local')
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    syncFavouriteEvents.mockResolvedValue([
+      { id: firstUuid, status: 'temporary-error', reason: 'network' },
+    ])
+
+    renderWithTheme(<FavoritosPageClient />)
+
+    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    expect(await screen.findByRole('heading', { name: 'Nome local' })).toBeInTheDocument()
+    expect(useFavouritesStore.getState().favourites[0]).toBe(favourite)
+  })
+
+  it('mantém o favorito e os dados locais quando o evento está indisponível', async () => {
+    const favourite = createFavourite(firstUuid, 'Nome local')
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    syncFavouriteEvents.mockResolvedValue([{ id: firstUuid, status: 'unavailable' }])
+
+    renderWithTheme(<FavoritosPageClient />)
+
+    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    expect(await screen.findByRole('heading', { name: 'Nome local' })).toBeInTheDocument()
+    expect(useFavouritesStore.getState().favourites).toEqual([favourite])
+    expect(useFavouritesStore.getState().favouriteIds.has(firstUuid)).toBe(true)
+  })
+
+  it('não recria um favorito removido enquanto a requisição estava pendente', async () => {
+    const favourite = createFavourite(firstUuid, 'Nome local')
+    const deferred = createDeferred()
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    syncFavouriteEvents.mockReturnValue(deferred.promise)
+
+    renderWithTheme(<FavoritosPageClient />)
+    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+
+    await userEvent.click(screen.getByRole('button', { name: /remover dos favoritos/i }))
+    await act(async () => deferred.resolve([createAvailableResult(firstUuid, 'Nome atualizado')]))
+
+    expect(useFavouritesStore.getState().favourites).toEqual([])
+    expect(screen.getByText('Você ainda não favoritou nenhum evento')).toBeInTheDocument()
+  })
+
+  it('não atualiza a store com uma resposta recebida depois da desmontagem', async () => {
+    const favourite = createFavourite(firstUuid, 'Nome local')
+    const deferred = createDeferred()
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    syncFavouriteEvents.mockReturnValue(deferred.promise)
+
+    const { unmount } = renderWithTheme(<FavoritosPageClient />)
+    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    unmount()
+
+    await act(async () => deferred.resolve([createAvailableResult(firstUuid, 'Nome atualizado')]))
+
+    expect(useFavouritesStore.getState().favourites[0]).toBe(favourite)
+  })
+
+  it('aguarda a hidratação antes de iniciar a sincronização', async () => {
+    const favourite = createFavourite(firstUuid, 'Nome local')
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    let finishHydration
+    const hasHydratedSpy = vi
+      .spyOn(useFavouritesStore.persist, 'hasHydrated')
+      .mockReturnValue(false)
+    const onFinishHydrationSpy = vi
+      .spyOn(useFavouritesStore.persist, 'onFinishHydration')
+      .mockImplementation((listener) => {
+        finishHydration = listener
+        return vi.fn()
+      })
+
+    try {
+      renderWithTheme(<FavoritosPageClient />)
+
+      expect(onFinishHydrationSpy).toHaveBeenCalledOnce()
+      expect(syncFavouriteEvents).not.toHaveBeenCalled()
+
+      await act(async () => finishHydration())
+      await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    } finally {
+      hasHydratedSpy.mockRestore()
+      onFinishHydrationSpy.mockRestore()
+    }
+  })
+
+  it('deduplica a requisição real durante o replay de efeitos do React Strict Mode', async () => {
+    const favourite = createFavourite(firstUuid, 'Nome local')
+    const updatedEvent = createFavourite(firstUuid, 'Nome atualizado')
+    useFavouritesStore.setState({
+      favourites: [favourite],
+      favouriteIds: new Set([firstUuid]),
+    })
+    getEventDetail.mockResolvedValue({ evento: updatedEvent, tags: [] })
+    syncFavouriteEvents.mockImplementation((eventIds) =>
+      syncServiceHarness.actualSyncFavouriteEvents(eventIds)
+    )
+
+    renderWithTheme(
+      <StrictMode>
+        <FavoritosPageClient />
+      </StrictMode>
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Nome atualizado' })).toBeInTheDocument()
+    expect(getEventDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserva a ordem original da store ao atualizar vários favoritos', async () => {
+    const firstFavourite = createFavourite(firstUuid, 'Primeiro local')
+    const secondFavourite = createFavourite(secondUuid, 'Segundo local')
+    useFavouritesStore.setState({
+      favourites: [firstFavourite, secondFavourite],
+      favouriteIds: new Set([firstUuid, secondUuid]),
+    })
+    syncFavouriteEvents.mockResolvedValue([
+      createAvailableResult(secondUuid, 'Segundo atualizado'),
+      createAvailableResult(firstUuid, 'Primeiro atualizado'),
+    ])
+
+    renderWithTheme(<FavoritosPageClient />)
+
+    await waitFor(() => {
+      expect(useFavouritesStore.getState().favourites.map((favourite) => favourite.id)).toEqual([
+        firstUuid,
+        secondUuid,
+      ])
+    })
+    expect(useFavouritesStore.getState().favourites.map((favourite) => favourite.nome)).toEqual([
+      'Primeiro atualizado',
+      'Segundo atualizado',
+    ])
   })
 })

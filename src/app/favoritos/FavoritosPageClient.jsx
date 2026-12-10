@@ -13,6 +13,7 @@ import { filterTagsMapByEvents } from '../../utils/tagsMap'
 import { useFavouritesStore } from '../../store/useFavouritesStore'
 import EventsGrid from '../../components/EventsGrid'
 import { getEventsTagsMap } from '../../services/eventService'
+import { syncFavouriteEvents } from '../../services/favouriteEventSync'
 import { captureError } from '../../lib/sentry'
 
 // Client Component: os favoritos vivem só no localStorage (useFavouritesStore),
@@ -24,6 +25,64 @@ export default function FavoritosPageClient() {
   const toggleFavouriteInStore = useFavouritesStore((state) => state.toggleFavourite)
   const [fetchedTagsMap, setFetchedTagsMap] = useState({})
   const hasFetchedRef = useRef(false)
+
+  useEffect(() => {
+    let isActive = true
+    let unsubscribeFromHydration = () => {}
+
+    const syncHydratedFavourites = () => {
+      if (!isActive) {
+        return
+      }
+
+      const eventIds = useFavouritesStore
+        .getState()
+        .favourites.map((favourite) => favourite?.id)
+        .filter((id) => typeof id === 'string')
+
+      if (eventIds.length === 0) {
+        return
+      }
+
+      syncFavouriteEvents(eventIds)
+        .then((results) => {
+          for (const result of results) {
+            if (!isActive || result.status !== 'available') {
+              continue
+            }
+
+            const currentFavourite = useFavouritesStore
+              .getState()
+              .favourites.find(
+                (favourite) =>
+                  typeof favourite?.id === 'string' &&
+                  favourite.id.toLowerCase() === result.id.toLowerCase()
+              )
+
+            if (currentFavourite) {
+              useFavouritesStore
+                .getState()
+                .updateFavouriteSummary(currentFavourite.id, result.event)
+            }
+          }
+        })
+        .catch((error) => {
+          captureError(error, { context: 'FavoritosPageClient.syncFavouriteEvents' })
+        })
+    }
+
+    if (useFavouritesStore.persist.hasHydrated()) {
+      syncHydratedFavourites()
+    } else {
+      unsubscribeFromHydration =
+        useFavouritesStore.persist.onFinishHydration(syncHydratedFavourites)
+    }
+
+    return () => {
+      isActive = false
+      unsubscribeFromHydration()
+    }
+  }, [])
 
   useEffect(() => {
     if (favourites.length === 0 || hasFetchedRef.current) {
