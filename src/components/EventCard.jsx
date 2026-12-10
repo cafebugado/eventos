@@ -7,6 +7,7 @@ import CardMedia from '@mui/material/CardMedia'
 import CardContent from '@mui/material/CardContent'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
+import Alert from '@mui/material/Alert'
 import Chip from '@mui/material/Chip'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -29,6 +30,21 @@ import { formatDateToDayMonth } from '../utils/eventDate'
 
 const FALLBACK_IMAGE = '/eventos.png'
 const CARD_BADGE_SX = { borderRadius: 1 }
+const AVAILABILITY_NOTICES = {
+  checking: { severity: 'info', message: 'Verificando a disponibilidade deste evento.' },
+  unavailable: {
+    severity: 'error',
+    message: 'Este evento não está mais disponível ou não foi encontrado.',
+  },
+  'temporary-error': {
+    severity: 'warning',
+    message: 'Não foi possível verificar agora. Favorito preservado.',
+  },
+  unverifiable: {
+    severity: 'warning',
+    message: 'Não foi possível verificar: identificador inválido.',
+  },
+}
 
 function ModalidadeIcon({ modalidade, fontSize }) {
   if (modalidade === 'Online') {
@@ -73,8 +89,21 @@ export default function EventCard({
   const router = useRouter()
   const isFull = variant === 'full'
   const iconFontSize = isFull ? 'small' : 'inherit'
+  const canNavigate = availabilityStatus === 'available'
+  const availabilityNotice = AVAILABILITY_NOTICES[availabilityStatus]
 
-  const handleClick = onClick ?? (() => router.push(`/eventos/${event.slug || event.id}`))
+  const handleClick = () => {
+    if (!canNavigate) {
+      return
+    }
+
+    if (onClick) {
+      onClick()
+      return
+    }
+
+    router.push(`/eventos/${event.slug || event.id}`)
+  }
 
   const { isHappening, isWithin24h, countdown } = useEventCountdown(
     event.data_evento,
@@ -127,15 +156,20 @@ export default function EventCard({
       role="button"
       tabIndex={0}
       aria-label={event.nome}
+      aria-disabled={!canNavigate}
       data-availability-status={availabilityStatus}
       onClick={handleClick}
-      onKeyDown={(event_) => event_.key === 'Enter' && handleClick()}
+      onKeyDown={(event_) => {
+        if (event_.target === event_.currentTarget && event_.key === 'Enter') {
+          handleClick()
+        }
+      }}
       style={style}
       sx={{
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
-        cursor: 'pointer',
+        cursor: canNavigate ? 'pointer' : 'default',
         opacity: isPast ? 0.6 : 1,
         filter: isPast ? 'grayscale(100%)' : 'none',
         border: '1px solid',
@@ -235,6 +269,24 @@ export default function EventCard({
             {event.nome}
           </Typography>
 
+          {availabilityNotice && (
+            <Alert
+              severity={availabilityNotice.severity}
+              variant="outlined"
+              role="status"
+              aria-live="polite"
+              sx={{
+                mt: 1,
+                py: 0.25,
+                px: 1,
+                alignItems: 'center',
+                '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' },
+              }}
+            >
+              {availabilityNotice.message}
+            </Alert>
+          )}
+
           {showDescription && event.descricao && (
             <RichText
               content={event.descricao}
@@ -303,16 +355,16 @@ export default function EventCard({
             ) : (
               <Button
                 component="a"
-                href={isPast ? undefined : event.link}
+                href={isPast || !canNavigate ? undefined : event.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                disabled={isPast}
+                disabled={isPast || !canNavigate}
                 variant="contained"
                 size="small"
-                endIcon={!isPast && <ArrowOutwardOutlinedIcon fontSize="small" />}
+                endIcon={canNavigate && !isPast && <ArrowOutwardOutlinedIcon fontSize="small" />}
                 onClick={(e) => {
                   e.stopPropagation()
-                  if (isPast) {
+                  if (isPast || !canNavigate) {
                     e.preventDefault()
                   }
                 }}
