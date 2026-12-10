@@ -14,6 +14,7 @@ function toStartDate(dateBR, time) {
   const isoDate = formatDateToInput(dateBR)
 
   // sem horário válido, usa só a data
+  // assume horário de Brasília; estados como AM/MT/AC têm outro fuso
   return TIME_REGEX.test(time) ? `${isoDate}T${time}:00-03:00` : isoDate
 }
 
@@ -62,7 +63,7 @@ export function buildEventJsonLd(event, url) {
   const { mode, location } = toAttendance(event)
 
   // sem os campos obrigatórios, melhor não gerar a marcação
-  if (!event.nome || !startDate || !location) {
+  if (!event.nome?.trim() || !startDate || !location) {
     return null
   }
 

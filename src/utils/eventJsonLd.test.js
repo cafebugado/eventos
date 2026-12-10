@@ -38,4 +38,43 @@ describe('buildEventJsonLd', () => {
     expect(output).not.toContain('</script>')
     expect(JSON.parse(output).name).toBe(nome)
   })
+
+  it('não gera JSON-LD quando o nome só tem espaços', () => {
+    expect(buildEventJsonLd({ ...event, nome: '   ' }, url)).toBeNull()
+  })
+
+  it('usa VirtualLocation e modo online em eventos Online', () => {
+    const result = buildEventJsonLd(
+      { ...event, modalidade: 'Online', link: 'https://exemplo.com/live' },
+      url
+    )
+
+    expect(result.eventAttendanceMode).toBe('https://schema.org/OnlineEventAttendanceMode')
+    expect(result.location).toEqual({ '@type': 'VirtualLocation', url: 'https://exemplo.com/live' })
+  })
+
+  it('não gera JSON-LD em evento Online sem link', () => {
+    expect(buildEventJsonLd({ ...event, modalidade: 'Online', link: null }, url)).toBeNull()
+  })
+
+  it('usa Place e VirtualLocation em eventos Híbridos', () => {
+    const result = buildEventJsonLd(
+      { ...event, modalidade: 'Híbrido', link: 'https://exemplo.com/live' },
+      url
+    )
+
+    expect(result.eventAttendanceMode).toBe('https://schema.org/MixedEventAttendanceMode')
+    expect(result.location).toHaveLength(2)
+    expect(result.location[0]['@type']).toBe('Place')
+    expect(result.location[1]['@type']).toBe('VirtualLocation')
+  })
+
+  it('usa só o VirtualLocation em Híbrido sem endereço nem cidade', () => {
+    const result = buildEventJsonLd(
+      { ...event, modalidade: 'Híbrido', cidade: null, link: 'https://exemplo.com/live' },
+      url
+    )
+
+    expect(result.location).toEqual({ '@type': 'VirtualLocation', url: 'https://exemplo.com/live' })
+  })
 })
