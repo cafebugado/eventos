@@ -104,6 +104,40 @@ describe('withRetry', () => {
     expect(captureError).toHaveBeenCalledWith(apiError, { context: 'test', retries: 1 })
   })
 
+  it('reporta uma única vez ao Sentry após esgotar as retentativas', async () => {
+    const apiError = Object.assign(new Error('GET /events respondeu 503'), { status: 503 })
+    const fn = vi.fn().mockRejectedValue(apiError)
+    const { captureError } = await import('./sentry.js')
+    captureError.mockClear()
+
+    const promise = withRetry(fn, { context: 'test', retries: 1 })
+    const expectation = expect(promise).rejects.toBe(apiError)
+
+    await vi.runAllTimersAsync()
+    await expectation
+
+    expect(fn).toHaveBeenCalledTimes(2)
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(captureError).toHaveBeenCalledWith(apiError, { context: 'test', retries: 1 })
+  })
+
+  it('reporta uma única vez ao Sentry após esgotar as retentativas', async () => {
+    const apiError = Object.assign(new Error('GET /events respondeu 504'), { status: 504 })
+    const fn = vi.fn().mockRejectedValue(apiError)
+    const { captureError } = await import('./sentry.js')
+    captureError.mockClear()
+
+    const promise = withRetry(fn, { context: 'test', retries: 1 })
+    const expectation = expect(promise).rejects.toBe(apiError)
+
+    await vi.runAllTimersAsync()
+    await expectation
+
+    expect(fn).toHaveBeenCalledTimes(2)
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(captureError).toHaveBeenCalledWith(apiError, { context: 'test', retries: 1 })
+  })
+
   it('aborta o signal e não inicia retentativas quando o prazo total expira', async () => {
     const fn = vi.fn(
       (signal) =>

@@ -28,11 +28,12 @@ export async function apiGet(path, { params, context, next, ...fetchOptions } = 
   const url = buildUrl(path, params)
 
   return withRetry(
-    async () => {
+    async (signal) => {
       const response = await fetch(url, {
         headers: { Accept: 'application/json' },
         ...(next ? { next } : { cache: 'no-store' }),
         ...fetchOptions,
+        signal,
       })
 
       if (!response.ok) {

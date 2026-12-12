@@ -39,45 +39,64 @@ const NODE_NETWORK_ERROR_CODES = new Set([
  */
 export async function withRetry(fn, options = {}) {
   const { timeout = DEFAULT_TIMEOUT, retries = MAX_RETRIES, context = '' } = options
-
+  const controller = new AbortController()
+  let timeoutId
   let lastError
 
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    let timeoutId
-    try {
-      const result = await Promise.race([
-        fn(),
-        new Promise((_, reject) => {
-          timeoutId = setTimeout(() => reject(new TimeoutError(timeout)), timeout)
-        }),
-      ])
-      clearTimeout(timeoutId)
-      return result
-    } catch (error) {
-      clearTimeout(timeoutId)
-      // Armazena o último erro ocorrido
-      lastError = error
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      const timeoutError = new TimeoutError(timeout)
+      controller.abort(timeoutError)
+      reject(timeoutError)
+    }, timeout)
+  })
 
-      const isRetryable =
-        error instanceof TimeoutError ||
-        error?.message?.includes('Failed to fetch') ||
-        error?.message?.includes('NetworkError') ||
-        error?.message?.includes('fetch failed') ||
-        error?.code === 'NETWORK_ERROR' ||
-        NODE_NETWORK_ERROR_CODES.has(error?.code) ||
-        NODE_NETWORK_ERROR_CODES.has(error?.cause?.code)
-
-      if (!isRetryable || attempt >= retries) {
+  try {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (controller.signal.aborted) {
+        lastError = controller.signal.reason ?? new Error('Request aborted')
         break
       }
 
-      const delay = RETRY_DELAY * Math.pow(2, attempt)
-      await wait(delay)
-    }
-  }
+      try {
+        return await Promise.race([
+          Promise.resolve().then(() => fn(controller.signal)),
+          timeoutPromise,
+        ])
+      } catch (error) {
+        lastError = controller.signal.aborted ? (controller.signal.reason ?? error) : error
 
-  if (lastError.status !== 404) {
-    captureError(lastError, { context, retries })
+        const isRetryable =
+          error instanceof TimeoutError ||
+          error?.message?.includes('Failed to fetch') ||
+          error?.message?.includes('NetworkError') ||
+          error?.message?.includes('fetch failed') ||
+          error?.code === 'NETWORK_ERROR' ||
+          error?.status >= 500 ||
+          NODE_NETWORK_ERROR_CODES.has(error?.code) ||
+          NODE_NETWORK_ERROR_CODES.has(error?.cause?.code)
+
+        if (!isRetryable || controller.signal.aborted || attempt >= retries) {
+          break
+        }
+
+        const delay = RETRY_DELAY * Math.pow(2, attempt)
+
+        try {
+          await Promise.race([wait(delay), timeoutPromise])
+        } catch (timeoutError) {
+          lastError = controller.signal.reason ?? timeoutError
+          break
+        }
+      }
+    }
+    const status = lastError?.status ?? lastError?.cause?.status
+
+    if (status == null || (status >= 500 && status < 600)) {
+      captureError(lastError, { context, retries })
+    }
+    throw lastError
+  } finally {
+    clearTimeout(timeoutId)
   }
-  throw lastError
 }
