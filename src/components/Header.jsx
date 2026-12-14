@@ -64,8 +64,10 @@ export default function Header() {
         >
           <Box
             component="img"
-            src="/logo.png"
+            src="/logo.webp"
             alt="Eventos Cafe Bugado"
+            width={208}
+            height={104}
             sx={{ display: 'block', height: { xs: 36, md: 52 }, width: 'auto' }}
           />
         </Box>

@@ -54,6 +54,14 @@ describe('Header', () => {
     expect(within(nav).getByRole('link', { name: 'Favoritos' })).toBeInTheDocument()
   })
 
+  it('exibe o logo otimizado com dimensões definidas para reservar o espaço', () => {
+    renderWithTheme(<Header />)
+    const logo = screen.getByRole('img', { name: 'Eventos Cafe Bugado' })
+    expect(logo).toHaveAttribute('src', '/logo.webp')
+    expect(logo).toHaveAttribute('width', '208')
+    expect(logo).toHaveAttribute('height', '104')
+  })
+
   it('marca a rota atual como ativa', () => {
     usePathnameMock.mockReturnValue('/eventos')
     renderWithTheme(<Header />)
