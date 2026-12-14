@@ -89,7 +89,7 @@ export default function EventCard({
   const router = useRouter()
   const isFull = variant === 'full'
   const iconFontSize = isFull ? 'small' : 'inherit'
-  const canNavigate = availabilityStatus === 'available'
+  const canNavigate = availabilityStatus !== 'unavailable'
   const availabilityNotice = AVAILABILITY_NOTICES[availabilityStatus]
 
   const handleClick = () => {
@@ -345,6 +345,7 @@ export default function EventCard({
               <Button
                 variant="contained"
                 size={isFull ? undefined : 'small'}
+                disabled={!canNavigate}
                 onClick={(e) => {
                   e.stopPropagation()
                   handleClick()

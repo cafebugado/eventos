@@ -167,8 +167,37 @@ describe('EventCard', () => {
     expect(pushMock).toHaveBeenCalledWith('/eventos/1')
   })
 
-  it.each(['checking', 'unavailable', 'temporary-error', 'unverifiable'])(
-    'bloqueia clique, Enter e CTA quando o estado é %s',
+  it.each(['available', 'checking', 'temporary-error', 'unverifiable'])(
+    'permite clique e Enter no card quando o estado é %s',
+    async (availabilityStatus) => {
+      renderWithTheme(<EventCard event={baseEvent} availabilityStatus={availabilityStatus} />)
+
+      const card = screen.getByRole('button', { name: 'Evento Teste' })
+      expect(card).toHaveAttribute('aria-disabled', 'false')
+      await userEvent.click(card)
+      card.focus()
+      await userEvent.keyboard('{Enter}')
+
+      expect(pushMock).toHaveBeenCalledTimes(2)
+      expect(pushMock).toHaveBeenNthCalledWith(1, '/eventos/1')
+      expect(pushMock).toHaveBeenNthCalledWith(2, '/eventos/1')
+    }
+  )
+
+  it('bloqueia clique e Enter no card somente quando o evento está indisponível', async () => {
+    renderWithTheme(<EventCard event={baseEvent} availabilityStatus="unavailable" />)
+
+    const card = screen.getByRole('button', { name: 'Evento Teste' })
+    expect(card).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(card)
+    card.focus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(pushMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['available', 'checking', 'temporary-error', 'unverifiable'])(
+    'mantém a CTA interna habilitada e navegável em %s',
     async (availabilityStatus) => {
       renderWithTheme(
         <EventCard
@@ -179,31 +208,54 @@ describe('EventCard', () => {
         />
       )
 
-      const card = screen.getByRole('button', { name: 'Evento Teste' })
-      await userEvent.click(card)
-      card.focus()
-      await userEvent.keyboard('{Enter}')
-      await userEvent.click(screen.getByRole('button', { name: 'Saber mais sobre o evento' }))
+      const action = screen.getByRole('button', { name: 'Saber mais sobre o evento' })
+      expect(action).toBeEnabled()
+      await userEvent.click(action)
 
-      expect(pushMock).not.toHaveBeenCalled()
+      expect(pushMock).toHaveBeenCalledExactlyOnceWith('/eventos/1')
     }
   )
 
-  it('mantém a navegação pelo CTA quando o evento está disponível', async () => {
-    renderWithTheme(
-      <EventCard event={baseEvent} availabilityStatus="available" variant="full" showActionButton />
-    )
-
-    await userEvent.click(screen.getByRole('button', { name: 'Saber mais sobre o evento' }))
-
-    expect(pushMock).toHaveBeenCalledWith('/eventos/1')
-  })
-
-  it('desativa o link de ação externo quando a disponibilidade não está confirmada', async () => {
+  it('desabilita a CTA interna quando o evento está indisponível', async () => {
     renderWithTheme(
       <EventCard
         event={baseEvent}
-        availabilityStatus="temporary-error"
+        availabilityStatus="unavailable"
+        variant="full"
+        showActionButton
+      />
+    )
+
+    const action = screen.getByRole('button', { name: 'Saber mais sobre o evento' })
+    expect(action).toBeDisabled()
+    expect(pushMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['available', 'checking', 'temporary-error', 'unverifiable'])(
+    'mantém o link externo habilitado em %s quando o evento não está passado',
+    (availabilityStatus) => {
+      renderWithTheme(
+        <EventCard
+          event={baseEvent}
+          availabilityStatus={availabilityStatus}
+          variant="compact"
+          showActionButton
+        />
+      )
+
+      const action = screen.getByRole('link', { name: 'Saber mais sobre o evento' })
+      expect(action).toHaveAttribute('href', baseEvent.link)
+      expect(action).toHaveAttribute('target', '_blank')
+      expect(action).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(action).not.toHaveAttribute('aria-disabled', 'true')
+    }
+  )
+
+  it('desabilita o link externo somente por indisponibilidade confirmada', () => {
+    renderWithTheme(
+      <EventCard
+        event={baseEvent}
+        availabilityStatus="unavailable"
         variant="compact"
         showActionButton
       />
@@ -212,8 +264,30 @@ describe('EventCard', () => {
     const action = screen.getByRole('button', { name: 'Saber mais sobre o evento' })
     expect(action).toHaveAttribute('aria-disabled', 'true')
     expect(action).not.toHaveAttribute('href')
-    expect(pushMock).not.toHaveBeenCalled()
+    expect(action).toHaveAttribute('target', '_blank')
+    expect(action).toHaveAttribute('rel', 'noopener noreferrer')
   })
+
+  it.each(['available', 'checking', 'temporary-error', 'unverifiable'])(
+    'mantém o link externo desabilitado em evento passado, inclusive em %s',
+    (availabilityStatus) => {
+      renderWithTheme(
+        <EventCard
+          event={baseEvent}
+          availabilityStatus={availabilityStatus}
+          variant="compact"
+          showActionButton
+          isPast
+        />
+      )
+
+      const action = screen.getByRole('button', { name: 'Ver detalhes do evento' })
+      expect(action).toHaveAttribute('aria-disabled', 'true')
+      expect(action).not.toHaveAttribute('href')
+      expect(action).toHaveAttribute('target', '_blank')
+      expect(action).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+  )
 
   it('não chama um onClick customizado quando o evento não está disponível', async () => {
     const onClick = vi.fn()
