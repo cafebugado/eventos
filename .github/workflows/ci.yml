@@ -64,7 +64,6 @@ jobs:
           MISSING=""
           grep -q "X-Frame-Options" next.config.mjs || MISSING="$MISSING X-Frame-Options"
           grep -q "X-Content-Type-Options" next.config.mjs || MISSING="$MISSING X-Content-Type-Options"
-          grep -q "X-XSS-Protection" next.config.mjs || MISSING="$MISSING X-XSS-Protection"
           grep -q "Referrer-Policy" next.config.mjs || MISSING="$MISSING Referrer-Policy"
           grep -q "Content-Security-Policy" next.config.mjs || MISSING="$MISSING CSP"
           grep -q "Permissions-Policy" next.config.mjs || MISSING="$MISSING Permissions-Policy"

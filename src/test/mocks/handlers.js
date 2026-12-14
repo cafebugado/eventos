@@ -1,9 +1,5 @@
 import { http, HttpResponse } from 'msw'
-
-// Base URL da API dedicada de eventos — mesmo fallback usado por
-// src/lib/api/eventosApi.js quando NEXT_PUBLIC_API_BASE_URL não está
-// definida (é o caso do ambiente de teste, que não carrega .env.local).
-const API_BASE_URL = 'https://v3.api.eventoscafebugado.cafebugado.com.br'
+import { DEFAULT_API_BASE_URL as API_BASE_URL } from '../../lib/api/apiBaseUrl'
 
 // Handlers MSW para a API dedicada de eventos. Cobrem só o caminho feliz com
 // um payload vazio — cada teste sobrescreve o handler relevante via

@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../test/mocks/server'
 import { getGalleryEvents } from './galleryService'
-
-const API_BASE_URL = 'https://v3.api.eventoscafebugado.cafebugado.com.br'
+import { DEFAULT_API_BASE_URL as API_BASE_URL } from '../lib/api/apiBaseUrl'
 
 function buildAlbum(overrides = {}) {
   return {

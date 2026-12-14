@@ -1,13 +1,8 @@
 import { withRetry } from '../apiClient'
-
-const DEFAULT_BASE_URL = 'https://v3.api.eventoscafebugado.cafebugado.com.br'
-
-function resolveBaseUrl() {
-  return process.env.NEXT_PUBLIC_API_BASE_URL || DEFAULT_BASE_URL
-}
+import { resolveApiBaseUrl } from './apiBaseUrl'
 
 function buildUrl(path, params) {
-  const url = new URL(path, resolveBaseUrl())
+  const url = new URL(path, resolveApiBaseUrl())
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== null) {

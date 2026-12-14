@@ -1,4 +1,5 @@
 import { withSentryConfig } from '@sentry/nextjs'
+import { resolveApiOrigin } from './src/lib/api/apiBaseUrl.js'
 
 // Equivalente aos security headers que o app antigo servia via nginx.conf
 // (o Next/Vercel não passa por nginx, então isso precisa ser declarado aqui).
@@ -8,7 +9,6 @@ import { withSentryConfig } from '@sentry/nextjs'
 const SECURITY_HEADERS = [
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
-  { key: 'X-XSS-Protection', value: '1; mode=block' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   {
     key: 'Permissions-Policy',
@@ -21,9 +21,9 @@ const SECURITY_HEADERS = [
       // 'unsafe-inline' ainda necessário: o App Router injeta <script> inline
       // durante o streaming de RSC (self.__next_f.push(...)) para hidratar
       // progressivamente — removê-lo exige CSP com nonce por request via
-      // middleware (mudança maior, não feita aqui). 'unsafe-eval' foi
-      // removido: nenhum código do app ou das libs usadas (MUI, Sentry,
-      // Vercel Analytics) depende de eval em produção.
+      // middleware, o que torna todas as rotas dinâmicas e desfaz o ISR da
+      // issue #376. 'unsafe-eval' foi removido: nenhum código do app ou das
+      // libs usadas (MUI, Sentry, Vercel Analytics) depende de eval em produção.
       // https://vercel.live é o widget de feedback/toolbar que a própria
       // Vercel injeta em deployments (preview e produção) — sem liberar
       // script-src/connect-src/font-src pra ele, o browser bloqueia o
@@ -32,7 +32,7 @@ const SECURITY_HEADERS = [
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' https://vercel.live",
       "img-src 'self' data: https: blob:",
-      "connect-src 'self' https://v3.api.eventoscafebugado.cafebugado.com.br https://vitals.vercel-insights.com https://*.ingest.us.sentry.io https://va.vercel-scripts.com https://vercel.live wss://ws-us3.pusher.com",
+      `connect-src 'self' ${resolveApiOrigin()} https://vitals.vercel-insights.com https://*.ingest.us.sentry.io https://va.vercel-scripts.com https://vercel.live wss://ws-us3.pusher.com`,
       'frame-src https://vercel.live',
       "frame-ancestors 'self'",
     ].join('; '),

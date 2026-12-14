@@ -12,8 +12,7 @@ import {
   getTags,
   getUpcomingEvents,
 } from './eventService'
-
-const API_BASE_URL = 'https://v3.api.eventoscafebugado.cafebugado.com.br'
+import { DEFAULT_API_BASE_URL as API_BASE_URL } from '../lib/api/apiBaseUrl'
 
 describe('getFeaturedEvents', () => {
   it('busca os eventos em destaque na API', async () => {
