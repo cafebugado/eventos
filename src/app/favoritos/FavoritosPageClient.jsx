@@ -106,45 +106,41 @@ export default function FavoritosPageClient() {
         return
       }
 
-      syncFavouriteEvents(eventIds)
-        .then((results) => {
-          for (const result of results) {
-            if (!isActive) {
-              continue
-            }
+      const applySyncResult = (result) => {
+        if (!isActive) {
+          return
+        }
 
-            const currentFavourite = useFavouritesStore
-              .getState()
-              .favourites.find(
-                (favourite) =>
-                  typeof favourite?.id === 'string' &&
-                  favourite.id.toLowerCase() === result.id.toLowerCase()
-              )
+        const currentFavourite = useFavouritesStore
+          .getState()
+          .favourites.find(
+            (favourite) =>
+              typeof favourite?.id === 'string' &&
+              favourite.id.toLowerCase() === result.id.toLowerCase()
+          )
 
-            if (!currentFavourite) {
-              continue
-            }
+        if (!currentFavourite) {
+          return
+        }
 
-            if (result.status === 'available') {
-              useFavouritesStore
-                .getState()
-                .updateFavouriteSummary(currentFavourite.id, result.event)
-            }
+        if (result.status === 'available') {
+          useFavouritesStore.getState().updateFavouriteSummary(currentFavourite.id, result.event)
+        }
 
-            const nextAvailability = applyAvailabilityResult(
-              availabilityRef.current,
-              currentFavourite.id,
-              result.status
-            )
-            if (nextAvailability !== availabilityRef.current) {
-              availabilityRef.current = nextAvailability
-              setAvailabilityById(nextAvailability)
-            }
-          }
-        })
-        .catch((error) => {
-          captureError(error, { context: 'FavoritosPageClient.syncFavouriteEvents' })
-        })
+        const nextAvailability = applyAvailabilityResult(
+          availabilityRef.current,
+          currentFavourite.id,
+          result.status
+        )
+        if (nextAvailability !== availabilityRef.current) {
+          availabilityRef.current = nextAvailability
+          setAvailabilityById(nextAvailability)
+        }
+      }
+
+      syncFavouriteEvents(eventIds, { onResult: applySyncResult }).catch((error) => {
+        captureError(error, { context: 'FavoritosPageClient.syncFavouriteEvents' })
+      })
     }
 
     if (useFavouritesStore.persist.hasHydrated()) {

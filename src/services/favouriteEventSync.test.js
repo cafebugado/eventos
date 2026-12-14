@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDetail, eventId, loadSyncTestContext } from './favouriteEventSync.fixtures'
 
+function createDeferred() {
+  let resolve
+  const promise = new Promise((resolvePromise) => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
+}
+
 vi.mock('./eventService', () => ({
   getEventDetail: vi.fn(),
 }))
@@ -33,6 +41,44 @@ describe('syncFavouriteEvents main flow', () => {
 
     const results = await syncFavouriteEvents(ids)
 
+    expect(results.map((result) => result.id)).toEqual(ids)
+  })
+
+  it('notifies each result immediately and resolves the ordered aggregate after all requests', async () => {
+    vi.useFakeTimers()
+    const ids = [eventId(1), eventId(2)]
+    const requests = new Map(ids.map((id) => [id, createDeferred()]))
+    const secondResultNotified = createDeferred()
+    const notifiedIds = []
+    let aggregateResolved = false
+    getEventDetail.mockImplementation((id) => requests.get(id).promise)
+
+    const resultsPromise = syncFavouriteEvents(ids, {
+      onResult: (result) => {
+        notifiedIds.push(result.id)
+        if (result.id === ids[1]) {
+          secondResultNotified.resolve()
+        }
+      },
+    }).then((results) => {
+      aggregateResolved = true
+      return results
+    })
+
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(getEventDetail).toHaveBeenCalledTimes(2)
+
+    requests.get(ids[1]).resolve(createDetail(ids[1]))
+    await secondResultNotified.promise
+
+    expect(notifiedIds).toEqual([ids[1]])
+    expect(aggregateResolved).toBe(false)
+
+    requests.get(ids[0]).resolve(createDetail(ids[0]))
+    const results = await resultsPromise
+
+    expect(notifiedIds).toEqual([ids[1], ids[0]])
+    expect(aggregateResolved).toBe(true)
     expect(results.map((result) => result.id)).toEqual(ids)
   })
 

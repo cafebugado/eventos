@@ -24,7 +24,9 @@ vi.mock('../../services/favouriteEventSync', async (importOriginal) => {
 
   return {
     ...actual,
-    syncFavouriteEvents: vi.fn((eventIds) => actual.syncFavouriteEvents(eventIds)),
+    syncFavouriteEvents: vi.fn((eventIds, options) =>
+      actual.syncFavouriteEvents(eventIds, options)
+    ),
   }
 })
 
@@ -93,12 +95,22 @@ function createDeferred() {
   return { promise, resolve }
 }
 
+function mockSyncResults(results) {
+  return (_eventIds, { onResult } = {}) =>
+    Promise.resolve().then(() => {
+      for (const result of results) {
+        onResult?.(result)
+      }
+      return results
+    })
+}
+
 describe('FavoritosPageClient', () => {
   beforeEach(() => {
     pushMock.mockClear()
     getEventsTagsMap.mockReset().mockResolvedValue({})
     getEventDetail.mockReset()
-    syncFavouriteEvents.mockReset().mockResolvedValue([])
+    syncFavouriteEvents.mockReset().mockImplementation(mockSyncResults([]))
     useFavouritesStore.setState({ favourites: [], favouriteIds: new Set() })
   })
 
@@ -216,8 +228,16 @@ describe('FavoritosPageClient', () => {
 
     renderWithTheme(<FavoritosPageClient />)
 
-    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
-    expect(syncFavouriteEvents).not.toHaveBeenCalledWith([firstUuid, invalidId])
+    await waitFor(() =>
+      expect(syncFavouriteEvents).toHaveBeenCalledWith(
+        [firstUuid],
+        expect.objectContaining({ onResult: expect.any(Function) })
+      )
+    )
+    expect(syncFavouriteEvents.mock.calls.map(([ids]) => ids)).not.toContainEqual([
+      firstUuid,
+      invalidId,
+    ])
   })
 
   it('sincroniza novos favoritos sem repetir os que já estão disponíveis', async () => {
@@ -228,8 +248,12 @@ describe('FavoritosPageClient', () => {
       favouriteIds: new Set([firstUuid]),
     })
     syncFavouriteEvents
-      .mockResolvedValueOnce([createAvailableResult(firstUuid, 'Primeiro atualizado')])
-      .mockResolvedValueOnce([createAvailableResult(secondUuid, 'Segundo atualizado')])
+      .mockImplementationOnce(
+        mockSyncResults([createAvailableResult(firstUuid, 'Primeiro atualizado')])
+      )
+      .mockImplementationOnce(
+        mockSyncResults([createAvailableResult(secondUuid, 'Segundo atualizado')])
+      )
 
     renderWithTheme(<FavoritosPageClient />)
 
@@ -245,7 +269,7 @@ describe('FavoritosPageClient', () => {
     await waitFor(() => {
       expect(useFavouritesStore.getState().favourites[1].nome).toBe('Segundo atualizado')
     })
-    expect(syncFavouriteEvents.mock.calls).toEqual([[[firstUuid]], [[secondUuid]]])
+    expect(syncFavouriteEvents.mock.calls.map(([ids]) => ids)).toEqual([[firstUuid], [secondUuid]])
   })
 
   it('busca o mapa de tags no client quando há favoritos e exibe os chips', async () => {
@@ -288,13 +312,18 @@ describe('FavoritosPageClient', () => {
       favourites: [favourite],
       favouriteIds: new Set([firstUuid]),
     })
-    syncFavouriteEvents.mockResolvedValue([createAvailableResult(firstUuid, 'Nome atualizado')])
+    syncFavouriteEvents.mockImplementation(
+      mockSyncResults([createAvailableResult(firstUuid, 'Nome atualizado')])
+    )
 
     renderWithTheme(<FavoritosPageClient />)
 
     expect(await screen.findByRole('heading', { name: 'Nome atualizado' })).toBeInTheDocument()
     expect(useFavouritesStore.getState().favourites[0].nome).toBe('Nome atualizado')
-    expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid])
+    expect(syncFavouriteEvents).toHaveBeenCalledWith(
+      [firstUuid],
+      expect.objectContaining({ onResult: expect.any(Function) })
+    )
   })
 
   it('propaga o estado de disponibilidade até o card', async () => {
@@ -302,9 +331,9 @@ describe('FavoritosPageClient', () => {
       favourites: [createFavourite(firstUuid, 'Evento local')],
       favouriteIds: new Set([firstUuid]),
     })
-    syncFavouriteEvents.mockResolvedValue([
-      { id: firstUuid, status: 'temporary-error', reason: 'network' },
-    ])
+    syncFavouriteEvents.mockImplementation(
+      mockSyncResults([{ id: firstUuid, status: 'temporary-error', reason: 'network' }])
+    )
 
     renderWithTheme(<FavoritosPageClient />)
 
@@ -320,13 +349,18 @@ describe('FavoritosPageClient', () => {
       favourites: [favourite],
       favouriteIds: new Set([firstUuid]),
     })
-    syncFavouriteEvents.mockResolvedValue([
-      { id: firstUuid, status: 'temporary-error', reason: 'network' },
-    ])
+    syncFavouriteEvents.mockImplementation(
+      mockSyncResults([{ id: firstUuid, status: 'temporary-error', reason: 'network' }])
+    )
 
     renderWithTheme(<FavoritosPageClient />)
 
-    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    await waitFor(() =>
+      expect(syncFavouriteEvents).toHaveBeenCalledWith(
+        [firstUuid],
+        expect.objectContaining({ onResult: expect.any(Function) })
+      )
+    )
     expect(await screen.findByRole('heading', { name: 'Nome local' })).toBeInTheDocument()
     expect(useFavouritesStore.getState().favourites[0]).toBe(favourite)
   })
@@ -337,11 +371,18 @@ describe('FavoritosPageClient', () => {
       favourites: [favourite],
       favouriteIds: new Set([firstUuid]),
     })
-    syncFavouriteEvents.mockResolvedValue([{ id: firstUuid, status: 'unavailable' }])
+    syncFavouriteEvents.mockImplementation(
+      mockSyncResults([{ id: firstUuid, status: 'unavailable' }])
+    )
 
     renderWithTheme(<FavoritosPageClient />)
 
-    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    await waitFor(() =>
+      expect(syncFavouriteEvents).toHaveBeenCalledWith(
+        [firstUuid],
+        expect.objectContaining({ onResult: expect.any(Function) })
+      )
+    )
     expect(await screen.findByRole('heading', { name: 'Nome local' })).toBeInTheDocument()
     expect(useFavouritesStore.getState().favourites).toEqual([favourite])
     expect(useFavouritesStore.getState().favouriteIds.has(firstUuid)).toBe(true)
@@ -350,16 +391,31 @@ describe('FavoritosPageClient', () => {
   it('não recria um favorito removido enquanto a requisição estava pendente', async () => {
     const favourite = createFavourite(firstUuid, 'Nome local')
     const deferred = createDeferred()
+    const favouriteIds = new Set([firstUuid])
     useFavouritesStore.setState({
       favourites: [favourite],
-      favouriteIds: new Set([firstUuid]),
+      favouriteIds,
     })
-    syncFavouriteEvents.mockReturnValue(deferred.promise)
+    syncFavouriteEvents.mockImplementation((_eventIds, { onResult }) =>
+      deferred.promise.then((results) => {
+        results.forEach(onResult)
+        return results
+      })
+    )
 
     renderWithTheme(<FavoritosPageClient />)
-    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    await waitFor(() =>
+      expect(syncFavouriteEvents).toHaveBeenCalledWith(
+        [firstUuid],
+        expect.objectContaining({ onResult: expect.any(Function) })
+      )
+    )
 
-    await userEvent.click(screen.getByRole('button', { name: /remover dos favoritos/i }))
+    useFavouritesStore.setState({
+      favourites: [],
+      favouriteIds,
+    })
+
     await act(async () => deferred.resolve([createAvailableResult(firstUuid, 'Nome atualizado')]))
 
     expect(useFavouritesStore.getState().favourites).toEqual([])
@@ -373,10 +429,20 @@ describe('FavoritosPageClient', () => {
       favourites: [favourite],
       favouriteIds: new Set([firstUuid]),
     })
-    syncFavouriteEvents.mockReturnValue(deferred.promise)
+    syncFavouriteEvents.mockImplementation((_eventIds, { onResult }) =>
+      deferred.promise.then((results) => {
+        results.forEach(onResult)
+        return results
+      })
+    )
 
     const { unmount } = renderWithTheme(<FavoritosPageClient />)
-    await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+    await waitFor(() =>
+      expect(syncFavouriteEvents).toHaveBeenCalledWith(
+        [firstUuid],
+        expect.objectContaining({ onResult: expect.any(Function) })
+      )
+    )
     unmount()
 
     await act(async () => deferred.resolve([createAvailableResult(firstUuid, 'Nome atualizado')]))
@@ -408,7 +474,12 @@ describe('FavoritosPageClient', () => {
       expect(syncFavouriteEvents).not.toHaveBeenCalled()
 
       await act(async () => finishHydration())
-      await waitFor(() => expect(syncFavouriteEvents).toHaveBeenCalledWith([firstUuid]))
+      await waitFor(() =>
+        expect(syncFavouriteEvents).toHaveBeenCalledWith(
+          [firstUuid],
+          expect.objectContaining({ onResult: expect.any(Function) })
+        )
+      )
     } finally {
       hasHydratedSpy.mockRestore()
       onFinishHydrationSpy.mockRestore()
@@ -423,8 +494,8 @@ describe('FavoritosPageClient', () => {
       favouriteIds: new Set([firstUuid]),
     })
     getEventDetail.mockResolvedValue({ evento: updatedEvent, tags: [] })
-    syncFavouriteEvents.mockImplementation((eventIds) =>
-      syncServiceHarness.actualSyncFavouriteEvents(eventIds)
+    syncFavouriteEvents.mockImplementation((eventIds, options) =>
+      syncServiceHarness.actualSyncFavouriteEvents(eventIds, options)
     )
 
     renderWithTheme(
@@ -444,10 +515,12 @@ describe('FavoritosPageClient', () => {
       favourites: [firstFavourite, secondFavourite],
       favouriteIds: new Set([firstUuid, secondUuid]),
     })
-    syncFavouriteEvents.mockResolvedValue([
-      createAvailableResult(secondUuid, 'Segundo atualizado'),
-      createAvailableResult(firstUuid, 'Primeiro atualizado'),
-    ])
+    syncFavouriteEvents.mockImplementation(
+      mockSyncResults([
+        createAvailableResult(secondUuid, 'Segundo atualizado'),
+        createAvailableResult(firstUuid, 'Primeiro atualizado'),
+      ])
+    )
 
     renderWithTheme(<FavoritosPageClient />)
 
@@ -460,6 +533,85 @@ describe('FavoritosPageClient', () => {
     expect(useFavouritesStore.getState().favourites.map((favourite) => favourite.nome)).toEqual([
       'Primeiro atualizado',
       'Segundo atualizado',
+    ])
+  })
+
+  it('atualiza cada favorito antes de as outras respostas terminarem', async () => {
+    const firstFavourite = createFavourite(firstUuid, 'Primeiro local')
+    const secondFavourite = createFavourite(secondUuid, 'Segundo local')
+    const firstResult = createDeferred()
+    const secondResult = createDeferred()
+    const secondResultProcessed = createDeferred()
+    const requests = new Map([
+      [firstUuid, firstResult],
+      [secondUuid, secondResult],
+    ])
+    let aggregateResolved = false
+    useFavouritesStore.setState({
+      favourites: [firstFavourite, secondFavourite],
+      favouriteIds: new Set([firstUuid, secondUuid]),
+    })
+    syncFavouriteEvents.mockImplementation((eventIds, { onResult }) =>
+      Promise.all(
+        eventIds.map((id) =>
+          requests.get(id).promise.then((result) => {
+            onResult(result)
+            if (id === secondUuid) {
+              secondResultProcessed.resolve()
+            }
+            return result
+          })
+        )
+      ).then((results) => {
+        aggregateResolved = true
+        return results
+      })
+    )
+
+    renderWithTheme(<FavoritosPageClient />)
+    await waitFor(() =>
+      expect(syncFavouriteEvents).toHaveBeenCalledWith(
+        [firstUuid, secondUuid],
+        expect.objectContaining({ onResult: expect.any(Function) })
+      )
+    )
+
+    expect(screen.getByRole('button', { name: 'Primeiro local' })).toHaveAttribute(
+      'data-availability-status',
+      'checking'
+    )
+    expect(screen.getByRole('button', { name: 'Segundo local' })).toHaveAttribute(
+      'data-availability-status',
+      'checking'
+    )
+
+    await act(async () => {
+      secondResult.resolve(createAvailableResult(secondUuid, 'Segundo atualizado'))
+      await secondResultProcessed.promise
+    })
+
+    expect(screen.getByRole('heading', { name: 'Segundo atualizado' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Primeiro local' })).toHaveAttribute(
+      'data-availability-status',
+      'checking'
+    )
+    expect(screen.getByRole('button', { name: 'Segundo atualizado' })).toHaveAttribute(
+      'data-availability-status',
+      'available'
+    )
+    expect(aggregateResolved).toBe(false)
+
+    await act(async () => {
+      firstResult.resolve(createAvailableResult(firstUuid, 'Primeiro atualizado'))
+    })
+
+    expect(aggregateResolved).toBe(true)
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+    ).toEqual(['Primeiro atualizado', 'Segundo atualizado'])
+    expect(useFavouritesStore.getState().favourites.map((favourite) => favourite.id)).toEqual([
+      firstUuid,
+      secondUuid,
     ])
   })
 })

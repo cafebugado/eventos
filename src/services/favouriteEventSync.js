@@ -293,7 +293,7 @@ function requestFavouriteEvent(id) {
   return promise
 }
 
-export async function syncFavouriteEvents(eventIds) {
+export async function syncFavouriteEvents(eventIds, { onResult } = {}) {
   if (!Array.isArray(eventIds)) {
     return []
   }
@@ -310,5 +310,15 @@ export async function syncFavouriteEvents(eventIds) {
     }
   }
 
-  return Promise.all(uniqueIds.map(requestFavouriteEvent))
+  return Promise.all(
+    uniqueIds.map((id) =>
+      requestFavouriteEvent(id).then((result) => {
+        if (typeof onResult === 'function') {
+          onResult(result)
+        }
+
+        return result
+      })
+    )
+  )
 }
