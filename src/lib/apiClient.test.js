@@ -12,6 +12,7 @@ describe('withRetry', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
   it('retenta e resolve quando o Node lança TypeError("fetch failed") com cause.code de rede (undici)', async () => {
@@ -98,6 +99,19 @@ describe('withRetry', () => {
     expect(fn).toHaveBeenCalledTimes(2)
   })
 
+  it('retenta quando o status 503 está em error.cause', async () => {
+    const apiError = Object.assign(new Error('Erro envolvido pela API'), {
+      cause: { status: 503 },
+    })
+    const fn = vi.fn().mockRejectedValue(apiError)
+    const promise = withRetry(fn, { context: 'test', retries: 1 })
+    const expectation = expect(promise).rejects.toBe(apiError)
+
+    await vi.runAllTimersAsync()
+    await expectation
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
   it('avaliar retentativas code 504', async () => {
     const apiError = Object.assign(new Error('GET /events respondeu 504'), { status: 504 })
     const fn = vi.fn().mockRejectedValue(apiError)
@@ -126,7 +140,22 @@ describe('withRetry', () => {
     expect(captureError).toHaveBeenCalledWith(apiError, { context: 'test', retries: 1 })
   })
 
-  it('aborta o signal e não inicia retentativas quando o prazo total expira', async () => {
+  it('reporta erros de rede com status 0 ao Sentry', async () => {
+    const networkError = Object.assign(new Error('Network failure'), { status: 0 })
+    const fn = vi.fn().mockRejectedValue(networkError)
+    const { captureError } = await import('./sentry.js')
+    captureError.mockClear()
+
+    const promise = withRetry(fn, { context: 'test', retries: 0 })
+    const expectation = expect(promise).rejects.toBe(networkError)
+
+    await vi.runAllTimersAsync()
+    await expectation
+
+    expect(captureError).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborta o signal quando o prazo da tentativa expira', async () => {
     const fn = vi.fn(
       (signal) =>
         new Promise((_, reject) => {
@@ -134,7 +163,7 @@ describe('withRetry', () => {
         })
     )
 
-    const promise = withRetry(fn, { timeout: 100, retries: 2, context: 'test' })
+    const promise = withRetry(fn, { timeout: 100, retries: 0, context: 'test' })
     const expectation = expect(promise).rejects.toMatchObject({ name: 'TimeoutError' })
 
     await vi.advanceTimersByTimeAsync(100)
@@ -159,6 +188,40 @@ describe('withRetry', () => {
     const [, options] = fetchSpy.mock.calls[0]
     expect(options.signal).toBeInstanceOf(AbortSignal)
     expect(options.signal.aborted).toBe(false)
+  })
+
+  it('reinicia o timeout a cada tentativa', async () => {
+    const fn = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            setTimeout(() => reject(new TypeError('fetch failed')), 75)
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(resolve, 75)
+          })
+      )
+
+    const promise = withRetry(fn, { timeout: 100, retries: 1, context: 'test' })
+
+    await vi.runAllTimersAsync()
+    await expect(promise).resolves.toBeUndefined()
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejeita no timeout mesmo quando o callback não observa o AbortSignal', async () => {
+    const fn = vi.fn(() => new Promise(() => {}))
+
+    const promise = withRetry(fn, { timeout: 100, retries: 0, context: 'test' })
+    const expectation = expect(promise).rejects.toMatchObject({ name: 'TimeoutError' })
+
+    await vi.advanceTimersByTimeAsync(100)
+    await expectation
+    expect(fn).toHaveBeenCalledOnce()
   })
 
   it('desiste depois do número máximo de tentativas mesmo com erro retentável', async () => {

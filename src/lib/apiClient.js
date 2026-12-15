@@ -19,7 +19,7 @@ function wait(ms) {
 // serverless da Vercel onde as páginas force-dynamic rodam) pra falha de
 // conexão/timeout — bem diferentes das mensagens de erro do fetch do
 // browser ('Failed to fetch', 'NetworkError') que os checks abaixo já
-// cobriam.  iSemsso, qualquer instabilidade de rede no servidor nunca era
+// cobriam.  Sem isso, qualquer instabilidade de rede no servidor nunca era
 // retentada: a primeira tentativa falhava e o erro subia na hora.
 const NODE_NETWORK_ERROR_CODES = new Set([
   'ECONNRESET',
@@ -39,64 +39,57 @@ const NODE_NETWORK_ERROR_CODES = new Set([
  */
 export async function withRetry(fn, options = {}) {
   const { timeout = DEFAULT_TIMEOUT, retries = MAX_RETRIES, context = '' } = options
-  const controller = new AbortController()
-  let timeoutId
+  let attemptController
   let lastError
 
-  const timeoutPromise = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => {
-      const timeoutError = new TimeoutError(timeout)
-      controller.abort(timeoutError)
-      reject(timeoutError)
-    }, timeout)
-  })
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    attemptController = new AbortController()
+    let timeoutId
+    let timeoutError
 
-  try {
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      if (controller.signal.aborted) {
-        lastError = controller.signal.reason ?? new Error('Request aborted')
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        timeoutError = new TimeoutError(timeout)
+        attemptController.abort(timeoutError)
+        reject(timeoutError)
+      }, timeout)
+    })
+
+    try {
+      const result = await Promise.race([
+        Promise.resolve().then(() => fn(attemptController.signal)),
+        timeoutPromise,
+      ])
+      clearTimeout(timeoutId)
+      return result
+    } catch (error) {
+      clearTimeout(timeoutId)
+      lastError = timeoutError ?? error
+
+      const isRetryable =
+        timeoutError instanceof TimeoutError ||
+        error instanceof TimeoutError ||
+        error?.message?.includes('Failed to fetch') ||
+        error?.message?.includes('NetworkError') ||
+        error?.message?.includes('fetch failed') ||
+        error?.code === 'NETWORK_ERROR' ||
+        error?.status >= 500 ||
+        (error?.cause?.status >= 500 && error?.cause?.status < 600) ||
+        NODE_NETWORK_ERROR_CODES.has(error?.code) ||
+        NODE_NETWORK_ERROR_CODES.has(error?.cause?.code)
+
+      if (!isRetryable || attempt >= retries) {
         break
       }
 
-      try {
-        return await Promise.race([
-          Promise.resolve().then(() => fn(controller.signal)),
-          timeoutPromise,
-        ])
-      } catch (error) {
-        lastError = controller.signal.aborted ? (controller.signal.reason ?? error) : error
-
-        const isRetryable =
-          error instanceof TimeoutError ||
-          error?.message?.includes('Failed to fetch') ||
-          error?.message?.includes('NetworkError') ||
-          error?.message?.includes('fetch failed') ||
-          error?.code === 'NETWORK_ERROR' ||
-          error?.status >= 500 ||
-          NODE_NETWORK_ERROR_CODES.has(error?.code) ||
-          NODE_NETWORK_ERROR_CODES.has(error?.cause?.code)
-
-        if (!isRetryable || controller.signal.aborted || attempt >= retries) {
-          break
-        }
-
-        const delay = RETRY_DELAY * Math.pow(2, attempt)
-
-        try {
-          await Promise.race([wait(delay), timeoutPromise])
-        } catch (timeoutError) {
-          lastError = controller.signal.reason ?? timeoutError
-          break
-        }
-      }
+      const delay = RETRY_DELAY * Math.pow(2, attempt)
+      await wait(delay)
     }
-    const status = lastError?.status ?? lastError?.cause?.status
-
-    if (status == null || (status >= 500 && status < 600)) {
-      captureError(lastError, { context, retries })
-    }
-    throw lastError
-  } finally {
-    clearTimeout(timeoutId)
   }
+  const status = lastError?.status ?? lastError?.cause?.status
+
+  if (status == null || status === 0 || (status >= 500 && status < 600)) {
+    captureError(lastError, { context, retries })
+  }
+  throw lastError
 }
