@@ -190,6 +190,27 @@ describe('withRetry', () => {
     expect(options.signal.aborted).toBe(false)
   })
 
+  it('combina o AbortSignal do chamador com o signal do withRetry', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ resultado: 'ok' }),
+    })
+    const { apiGet } = await import('./api/eventosApi.js')
+    const controller = new AbortController()
+
+    await expect(apiGet('/teste', { signal: controller.signal })).resolves.toEqual({
+      resultado: 'ok',
+    })
+
+    const [, options] = fetchSpy.mock.calls[0]
+    expect(options.signal).not.toBe(controller.signal)
+    expect(options.signal.aborted).toBe(false)
+
+    controller.abort()
+
+    expect(options.signal.aborted).toBe(true)
+  })
+
   it('reinicia o timeout a cada tentativa', async () => {
     const fn = vi
       .fn()
