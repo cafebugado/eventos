@@ -8,6 +8,7 @@ import {
   getEventsTagsMap,
   getEventStats,
   getFeaturedEvents,
+  getPublishedEvents,
   getRecommendedEvents,
   getTags,
   getUpcomingEvents,
@@ -99,6 +100,50 @@ describe('getUpcomingEvents', () => {
     )
 
     await expect(getUpcomingEvents()).rejects.toMatchObject({ status: 500 })
+  })
+})
+
+describe('getPublishedEvents', () => {
+  it('busca a lista de eventos publicados na API', async () => {
+    const events = [{ id: '1', nome: 'Evento Publicado' }]
+    server.use(http.get(`${API_BASE_URL}/events/published`, () => HttpResponse.json(events)))
+
+    await expect(getPublishedEvents()).resolves.toEqual(events)
+  })
+
+  it('não envia query params quando chamada sem argumentos', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/events/published`, ({ request }) => {
+        const url = new URL(request.url)
+        expect(Array.from(url.searchParams.keys())).toHaveLength(0)
+        return HttpResponse.json([])
+      })
+    )
+
+    await getPublishedEvents()
+  })
+
+  it('repassa limit e offset como query params quando informados', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/events/published`, ({ request }) => {
+        const url = new URL(request.url)
+        expect(url.searchParams.get('limit')).toBe('100')
+        expect(url.searchParams.get('offset')).toBe('200')
+        return HttpResponse.json([])
+      })
+    )
+
+    await getPublishedEvents({ limit: 100, offset: 200 })
+  })
+
+  it('anexa status no erro quando a API responde não-2xx', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/events/published`, () =>
+        HttpResponse.json({ detail: 'erro interno' }, { status: 500 })
+      )
+    )
+
+    await expect(getPublishedEvents()).rejects.toMatchObject({ status: 500 })
   })
 })
 
