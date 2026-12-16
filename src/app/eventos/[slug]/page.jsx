@@ -25,6 +25,7 @@ import EventLocation from '../../../components/EventLocation'
 import EventRecommendations from '../../../components/EventRecommendations'
 import BackToEventsButton from './BackToEventsButton'
 import EventActions from './EventActions'
+import { buildEventJsonLd, serializeJsonLd } from '../../../utils/eventJsonLd'
 
 const FALLBACK_IMAGE = '/eventos.png'
 const SITE_NAME = 'Eventos Café Bugado'
@@ -144,9 +145,16 @@ export default async function EventDetailsPage({ params }) {
 
   const isPast = isEventPast(event.data_evento)
   const shareUrl = `${process.env.NEXT_PUBLIC_SITE_URL || 'https://eventos.cafebugado.com.br'}/eventos/${event.slug || event.id}`
+  const jsonLd = buildEventJsonLd(event, shareUrl)
 
   return (
     <>
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+        />
+      )}
       <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}>
         <BackToEventsButton />
 
