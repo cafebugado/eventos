@@ -131,4 +131,11 @@ describe('EventCard', () => {
     await userEvent.keyboard('{Enter}')
     expect(pushMock).toHaveBeenCalledWith('/eventos/1')
   })
+
+  it('carrega a capa em lazy e decodifica em async', () => {
+    const { container } = renderWithTheme(<EventCard event={baseEvent} />)
+    const image = container.querySelector('img')
+    expect(image).toHaveAttribute('loading', 'lazy')
+    expect(image).toHaveAttribute('decoding', 'async')
+  })
 })

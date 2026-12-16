@@ -121,6 +121,15 @@ describe('EventDetailsPage', () => {
     expect(screen.queryByText('Backend')).not.toBeInTheDocument()
   })
 
+  it('prioriza o carregamento da imagem principal (LCP)', async () => {
+    const ui = await EventDetailsPage(buildParams())
+    renderWithTheme(ui)
+
+    const image = screen.getByRole('img', { name: 'Meetup Café Bugado' })
+    expect(image).toHaveAttribute('fetchpriority', 'high')
+    expect(image).not.toHaveAttribute('loading', 'lazy')
+  })
+
   describe('generateMetadata', () => {
     it('gera title/description/OG a partir do evento real', async () => {
       getEventDetail.mockResolvedValue({ evento: event, tags: [] })

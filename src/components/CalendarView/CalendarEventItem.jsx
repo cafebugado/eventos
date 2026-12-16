@@ -72,6 +72,7 @@ export default function CalendarEventItem({ event, onNavigate }) {
           src={imageFailed || !event?.imagem ? FALLBACK_IMAGE : event.imagem}
           alt={event?.nome ?? ''}
           loading="lazy"
+          decoding="async"
           onError={() => setImageFailed(true)}
           sx={{ width: 88, height: 64, borderRadius: 1.5, objectFit: 'cover' }}
         />

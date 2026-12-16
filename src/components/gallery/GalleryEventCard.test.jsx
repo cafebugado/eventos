@@ -34,4 +34,11 @@ describe('GalleryEventCard', () => {
     await userEvent.click(screen.getByRole('button'))
     expect(onPhotoClick).toHaveBeenCalledWith(event, 0)
   })
+
+  it('carrega a capa em lazy e decodifica em async', () => {
+    const { container } = renderWithTheme(<GalleryEventCard event={event} onPhotoClick={vi.fn()} />)
+    const image = container.querySelector('img')
+    expect(image).toHaveAttribute('loading', 'lazy')
+    expect(image).toHaveAttribute('decoding', 'async')
+  })
 })
