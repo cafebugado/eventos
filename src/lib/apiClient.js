@@ -19,7 +19,7 @@ function wait(ms) {
 // serverless da Vercel onde as páginas force-dynamic rodam) pra falha de
 // conexão/timeout — bem diferentes das mensagens de erro do fetch do
 // browser ('Failed to fetch', 'NetworkError') que os checks abaixo já
-// cobriam. Sem isso, qualquer instabilidade de rede no servidor nunca era
+// cobriam.  Sem isso, qualquer instabilidade de rede no servidor nunca era
 // retentada: a primeira tentativa falhava e o erro subia na hora.
 const NODE_NETWORK_ERROR_CODES = new Set([
   'ECONNRESET',
@@ -39,30 +39,42 @@ const NODE_NETWORK_ERROR_CODES = new Set([
  */
 export async function withRetry(fn, options = {}) {
   const { timeout = DEFAULT_TIMEOUT, retries = MAX_RETRIES, context = '' } = options
-
+  let attemptController
   let lastError
 
   for (let attempt = 0; attempt <= retries; attempt++) {
+    attemptController = new AbortController()
     let timeoutId
+    let timeoutError
+
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        timeoutError = new TimeoutError(timeout)
+        attemptController.abort(timeoutError)
+        reject(timeoutError)
+      }, timeout)
+    })
+
     try {
       const result = await Promise.race([
-        fn(),
-        new Promise((_, reject) => {
-          timeoutId = setTimeout(() => reject(new TimeoutError(timeout)), timeout)
-        }),
+        Promise.resolve().then(() => fn(attemptController.signal)),
+        timeoutPromise,
       ])
       clearTimeout(timeoutId)
       return result
     } catch (error) {
       clearTimeout(timeoutId)
-      lastError = error
+      lastError = timeoutError ?? error
 
       const isRetryable =
+        timeoutError instanceof TimeoutError ||
         error instanceof TimeoutError ||
         error?.message?.includes('Failed to fetch') ||
         error?.message?.includes('NetworkError') ||
         error?.message?.includes('fetch failed') ||
         error?.code === 'NETWORK_ERROR' ||
+        error?.status >= 500 ||
+        (error?.cause?.status >= 500 && error?.cause?.status < 600) ||
         NODE_NETWORK_ERROR_CODES.has(error?.code) ||
         NODE_NETWORK_ERROR_CODES.has(error?.cause?.code)
 
@@ -74,7 +86,10 @@ export async function withRetry(fn, options = {}) {
       await wait(delay)
     }
   }
+  const status = lastError?.status ?? lastError?.cause?.status
 
-  captureError(lastError, { context, retries })
+  if (status == null || status === 0 || (status >= 500 && status < 600)) {
+    captureError(lastError, { context, retries })
+  }
   throw lastError
 }
