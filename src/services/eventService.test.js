@@ -141,6 +141,71 @@ describe('getEventDetail', () => {
     await expect(getEventDetail('inexistente')).rejects.toMatchObject({ status: 404 })
   })
 
+  it('consulta o detalhe usando o ID UUID e preserva Retry-After em erros HTTP', async () => {
+    const eventId = 'c5b10e98-1b9c-4c36-aad4-6be2fc2b2117'
+    server.use(
+      http.get(`${API_BASE_URL}/events/slug/${eventId}/detail`, () =>
+        HttpResponse.json(
+          { message: 'Rate limited' },
+          {
+            status: 429,
+            headers: { 'Retry-After': '12' },
+          }
+        )
+      )
+    )
+
+    await expect(getEventDetail(eventId)).rejects.toMatchObject({
+      status: 429,
+      retryAfter: '12',
+    })
+  })
+
+  it('propaga cancelamento externo sem substituir o controle de timeout', async () => {
+    const externalController = new AbortController()
+    let requestSignal
+    let markRequestStarted
+    const requestStarted = new Promise((resolve) => {
+      markRequestStarted = resolve
+    })
+    server.use(
+      http.get(`${API_BASE_URL}/events/slug/cancellable/detail`, async ({ request }) => {
+        requestSignal = request.signal
+        markRequestStarted()
+        await new Promise((resolve) => {
+          request.signal.addEventListener('abort', resolve, { once: true })
+        })
+        return HttpResponse.json({})
+      })
+    )
+
+    const detailRequest = getEventDetail('cancellable', {
+      cache: 'no-store',
+      retries: 0,
+      timeout: 5000,
+      abortOnTimeout: true,
+      signal: externalController.signal,
+    })
+    await requestStarted
+    externalController.abort()
+
+    await expect(detailRequest).rejects.toMatchObject({ name: 'AbortError' })
+    expect(requestSignal).not.toBe(externalController.signal)
+    expect(requestSignal.aborted).toBe(true)
+  })
+
+  it('propaga erro de parsing quando a API responde JSON inválido', async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/events/slug/bad-json/detail`, () =>
+        HttpResponse.text('{ invalid json', {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    )
+
+    await expect(getEventDetail('bad-json')).rejects.toBeInstanceOf(SyntaxError)
+  })
+
   it('codifica caracteres estruturais (/, ?, #) no slug em vez de deixá-los alterar a URL', async () => {
     server.use(
       http.get(`${API_BASE_URL}/events/slug/:slugOrId/detail`, ({ params }) => {

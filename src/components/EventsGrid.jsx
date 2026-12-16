@@ -80,6 +80,7 @@ export default function EventsGrid({
   viewMode,
   pageSize,
   eventTagsMap,
+  availabilityById,
   favouriteIds,
   toggleFavourite,
 }) {
@@ -137,6 +138,7 @@ export default function EventsGrid({
           style={{ animationDelay: `${index * 0.1}s` }}
           favouriteIds={favouriteIds}
           toggleFavourite={toggleFavourite}
+          availabilityStatus={availabilityById?.get(item.id)}
         />
       ))}
     </Box>

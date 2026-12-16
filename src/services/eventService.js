@@ -20,10 +20,26 @@ export async function getUpcomingEvents({ limit, offset } = {}) {
   })
 }
 
-export async function getEventDetail(slugOrId) {
+export async function getEventDetail(slugOrId, options = {}) {
+  const {
+    cache = 'revalidate',
+    retries,
+    timeout,
+    abortOnTimeout,
+    signal,
+    shouldCaptureError,
+  } = options
+
   return apiGet(`/events/slug/${encodeURIComponent(slugOrId)}/detail`, {
     context: 'getEventDetail',
-    next: { revalidate: DATA_REVALIDATE.EVENT_DETAIL },
+    ...(cache === 'no-store'
+      ? { cache: 'no-store' }
+      : { next: { revalidate: DATA_REVALIDATE.EVENT_DETAIL } }),
+    ...(retries !== undefined ? { retries } : {}),
+    ...(timeout !== undefined ? { timeout } : {}),
+    ...(abortOnTimeout !== undefined ? { abortOnTimeout } : {}),
+    ...(signal !== undefined ? { signal } : {}),
+    ...(typeof shouldCaptureError === 'function' ? { shouldCaptureError } : {}),
   })
 }
 
